@@ -233,7 +233,7 @@ test('dispute letter is deterministic, digested and cites questioned lines', () 
   assert.match(analysis.letter, /overlap by \$14\.18/);
   assert.match(analysis.letter, /counts shared dollars once/);
   assert.match(analysis.letter, /\[Your name\]/);
-  assert.doesNotMatch(analysis.letter, /[‘’“”–—]/);
+  assert.doesNotMatch(analysis.letter, /[‘’“”\u2013\u2014]/);
 });
 
 test('simulator leaves the share untouched at zero and never inverts at maximum', () => {
