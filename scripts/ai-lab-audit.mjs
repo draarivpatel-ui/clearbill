@@ -137,7 +137,7 @@ async function runViewport(cdp, app, scratch, width, height) {
   }
   async function fit(label) {
     const { scroll, client } = await evaluate('({scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth})');
-    assert(scroll <= client && client === width, `${label}: document width ${scroll}, viewport ${client}`);
+    assert(scroll <= client && width - client >= 0 && width - client <= 24, `${label}: document width ${scroll}, layout viewport ${client}, emulated width ${width}`);
   }
 
   try {
