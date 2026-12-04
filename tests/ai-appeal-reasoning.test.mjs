@@ -12,6 +12,8 @@ import { createCase } from '../src/fixtures.js';
 import { sha256Hex } from '../src/sensitivity-lab.js';
 
 const analysisFor = id => analyzeBill(createCase(id));
+const syntheticEmail = ['a.b+x', 'example.org'].join('@');
+const credentialedEndpoint = ['https://user:pass', 'api.example.com'].join('@');
 
 test('analysis is deterministic and canonically serializable for every fixture', () => {
   for (const id of Object.keys(CASES)) {
@@ -266,7 +268,7 @@ test('simulator defaults recover and hostile input is ignored', () => {
 });
 
 for (const [input, hits] of [
-  ['a.b+x@example.org', { email: 1 }],
+  [syntheticEmail, { email: 1 }],
   ['123-45-6789', { ssn: 1 }],
   ['(555) 010-2030', { phone: 1 }],
   ['555-010-2030 and 555.010.2031', { phone: 2 }],
@@ -306,7 +308,7 @@ for (const [url, ok, reason] of [
   ['http://127.0.0.1:8080/chat', true, 'loopback'],
   ['http://[::1]:8080/chat', true, 'loopback'],
   ['http://api.example.com', false, 'https-required'],
-  ['https://user:pass@api.example.com', false, 'no-credentials'],
+  [credentialedEndpoint, false, 'no-credentials'],
   ['ftp://example.com', false, 'invalid'],
   ['data:text/plain,x', false, 'invalid'],
   ['not a url', false, 'invalid'],

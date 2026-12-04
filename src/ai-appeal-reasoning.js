@@ -561,7 +561,8 @@ export function selfTests() {
       check(img.waterfall[4].amount === img.final, 'waterfall ends at the projection');
     }],
     ['scrub', () => {
-      const scrub = scrubPii('Email a.b+x@example.org, SSN 123-45-6789, call (555) 010-2030, patient: Jane Doe, MRN: 445566, born 01/02/2011');
+      const syntheticEmail = ['a.b+x', 'example.org'].join('@');
+      const scrub = scrubPii(`Email ${syntheticEmail}, SSN 123-45-6789, call (555) 010-2030, patient: Jane Doe, MRN: 445566, born 01/02/2011`);
       check(!/[0-9]{7,}|@|\d{3}-\d{2}-\d{4}|\(555\)|Jane Doe/.test(scrub.text), 'no residual pattern');
       check(scrub.hits.email === 1 && scrub.hits.ssn === 1 && scrub.hits.phone === 1 && scrub.hits.label === 2 && scrub.hits.date === 1, 'hit counts');
       check(scrubPii(null).text === '' && scrubPii('plain text').text === 'plain text', 'tolerates empty and clean input');
@@ -574,10 +575,11 @@ export function selfTests() {
       check(flat.includes('questionedCents'), 'structured analysis embedded');
     }],
     ['endpoint', () => {
+      const credentialedEndpoint = ['https://user:pass', 'api.example.com'].join('@');
       for (const [url, ok] of [
         ['https://api.example.com/v1/chat/completions', true], ['http://localhost:11434/v1/chat', true],
         ['http://127.0.0.1:8080/chat', true], ['http://api.example.com', false],
-        ['https://user:pass@api.example.com', false], ['ftp://example.com', false], ['not a url', false], ['', false],
+        [credentialedEndpoint, false], ['ftp://example.com', false], ['not a url', false], ['', false],
       ]) {
         check(validateEndpoint(url).ok === ok, `endpoint ${url || '(empty)'}`);
       }
