@@ -84,12 +84,12 @@ function stage() {
   const tests = Number((out.match(/tests (\d+)/) || [])[1]);
   const pass = Number((out.match(/pass (\d+)/) || [])[1]);
   const fail = Number((out.match(/fail (\d+)/) || [])[1]);
-  if (r.status !== 0 || tests !== 1290 || pass !== 1290 || fail !== 0) {
+  if (r.status !== 0 || !(tests > 0) || pass !== tests || fail !== 0) {
     throw new Error(`test suite not green (tests=${tests} pass=${pass} fail=${fail} status=${r.status})`);
   }
   const tail = out.trim().split('\n').slice(-14).join('\n');
   writeFileSync(TESTS_TXT, `$ nice -n 15 npm test\n...\n${tail}\n`);
-  console.log(`stage: 1290/1290 tests verified -> ${TESTS_TXT}`);
+  console.log(`stage: ${pass}/${tests} tests verified -> ${TESTS_TXT}`);
 }
 
 // ---------- synth -----------------------------------------------------------

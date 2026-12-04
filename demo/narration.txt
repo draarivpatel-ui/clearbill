@@ -25,6 +25,6 @@ The dispute letter is generated from the same analysis and sealed with an S H A 
 Print renders it as a single page, ready to send.
 
 ClearBill runs entirely offline once the service worker is ready. No accounts, no tracking, no network calls.
-A built in battery reruns twelve self checks on demand, and twelve hundred ninety Node tests verify the engine, the exports, and every edge.
+A built in battery reruns twelve self checks on demand, and one thousand three hundred eight Node tests verify the engine, the exports, and every edge.
 
 ClearBill. Fictional bills, real practice.
