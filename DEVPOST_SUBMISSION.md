@@ -26,7 +26,7 @@ ClearBill is plain JavaScript modules, HTML and CSS with no package installation
 
 The reference data is a fixed snapshot, edition `clearbill-2026q4-v2`. The README publishes the SHA-256 fingerprints of the two CMS source archives so that the snapshot can be reproduced.
 
-The Node suite holds 1,313 tests. Three headless Chrome audits add 60 checks, run with a throwaway browser profile that has no signed-in accounts. A further test file reads the project README, this document and the demo script, and fails if any of them quotes a questioned range that differs from the engine's output.
+The Node suite holds 1,314 tests. Three headless Chrome audits add 60 checks, run with a throwaway browser profile that has no signed-in accounts. A further test file reads the project README, this document and the demo script, and fails if any of them quotes a questioned range that differs from the engine's output.
 
 ## Built for the Global AI Builder's Challenge
 
@@ -42,7 +42,7 @@ Built during the event window were the AI reasoning lab, its navigation view and
 
 ## Accomplishments that we're proud of
 
-- 1,313 tests pass.
+- 1,314 tests pass.
 - The reference prices come from a fixed CMS snapshot with published archive hashes.
 - The browser test checks the printed page count of the worksheet in both languages.
 - The reasoning lab is deterministic. The same fictional bill gives the same trace, the same range and the same letter digest every time.
