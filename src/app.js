@@ -60,6 +60,24 @@ function cell(row, label, content, cls) {
 
 function announce(text) { $('announcer').textContent = text; }
 
+function runJudgeDemo() {
+  const results = node('ul', '', 'judge-proof-results');
+  for (const id of ['demo-er', 'demo-clean']) {
+    const report = audit(createCase(id));
+    const matched = report.balances.filter(row => row.matches).length;
+    const item = node('li');
+    item.append(
+      node('strong', CASES[id].name),
+      node('span', `${report.reviewCount} review flags; ${matched} of ${report.balances.length} balance checks match.`),
+    );
+    results.append(item);
+  }
+  $('judge-demo-proof').replaceChildren(
+    results,
+    node('p', 'Flags are questions, not confirmed errors or savings. Zero flags does not prove a bill correct.'),
+  );
+}
+
 const titleFor = view => (view === 'audit' ? 'case-title' : `${view}-title`);
 
 function showView(view, focus = true) {
@@ -423,6 +441,7 @@ async function receiveShare(event) {
 }
 
 function initialize() {
+  $('judge-demo-run').addEventListener('click', runJudgeDemo);
   $('case-list').replaceChildren(...Object.entries(CASES).map(([id, info], index) => {
     const button = node('button', '', 'case-button');
     button.type = 'button';

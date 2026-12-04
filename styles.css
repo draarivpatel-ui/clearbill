@@ -227,6 +227,62 @@ a:hover {
   font-weight: 700;
 }
 
+.judge-demo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 32px;
+  align-items: center;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 20px 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.judge-problem {
+  max-width: 56ch;
+  margin: 0 0 12px;
+  font-size: 17px;
+  line-height: 1.4;
+}
+
+.judge-proof-card {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  background: var(--paper);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.judge-proof-card h2 {
+  margin: 0 0 8px;
+  font: 700 18px/1.2 var(--font-display);
+}
+
+.judge-proof-card p {
+  margin: 0;
+  color: var(--muted);
+}
+
+#judge-demo-proof {
+  margin-top: 8px;
+}
+
+.judge-proof-results {
+  margin: 0 0 8px;
+  padding-left: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.judge-proof-results li + li {
+  margin-top: 6px;
+}
+
+.judge-proof-results strong,
+.judge-proof-results span {
+  display: block;
+}
+
 /* Desk layout */
 
 .desk {
@@ -2234,6 +2290,12 @@ table.formula-table th {
 }
 
 @media (max-width: 560px) {
+  .judge-demo {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+    gap: 16px;
+  }
+
   .masthead {
     padding: 0 16px;
   }
@@ -2537,6 +2599,10 @@ table.formula-table th {
 }
 
 @media print {
+  .judge-demo {
+    display: none !important;
+  }
+
   #lab-panel,
   body:not([data-print="letter"]) #reasoning-panel {
     display: none !important;

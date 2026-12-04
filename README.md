@@ -14,6 +14,12 @@ What you will see in one minute:
 2. The **AI Lab** shows a deterministic reasoning trace with an optional language-model step. Its summary strip gives the ER visit a questioned range of `$120.00` to `$163.00`. The page explains the gap to the larger figure this way: Gross questioned amount `$177.18`; `$14.18` is shared by overlapping duplicate explanations.
 3. The **Worksheet** prints the question checklist in English or in Spanish.
 
+For a 30-second introduction, select **Run 30s Judge Demo** above the workbench.
+The live proof card calls the audit engine on fresh fictional ER and clean-control
+fixtures and shows each case's computed review flags and matching balance checks.
+It leaves the selected bill, locality and edits unchanged. Flags are questions,
+not confirmed errors or savings, and zero flags does not prove correctness.
+
 **Never enter or import real health information, SSNs, bills or account numbers.** This is not a bill adjudicator or medical, billing or legal advice.
 
 ## Run

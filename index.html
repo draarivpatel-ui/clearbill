@@ -29,6 +29,19 @@
   </nav>
 </header>
 <p class="safety"><strong>Fictional data only.</strong> Never enter real health information (PHI), SSNs or account numbers.</p>
+<section class="judge-demo" aria-label="Judge demo">
+  <div class="judge-demo-intro">
+    <p class="judge-problem">Medical bills can balance and still hide duplicate charges; ClearBill shows learners which lines to question.</p>
+    <button type="button" id="judge-demo-run" class="primary" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope">Run 30s Judge Demo</button>
+  </div>
+  <div class="judge-proof-card">
+    <h2>Live demo proof</h2>
+    <p id="judge-demo-scope">Fictional ER and clean-control comparison. Your current bill and edits stay unchanged.</p>
+    <div id="judge-demo-proof" role="status" aria-live="polite" aria-atomic="true">
+      <p>Run the demo to compute review flags and balance checks.</p>
+    </div>
+  </div>
+</section>
 <main id="main" tabindex="-1" class="desk">
   <aside class="case-rail" aria-label="Fictional scenarios">
     <h2>Find a bill</h2>
