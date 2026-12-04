@@ -5,6 +5,6 @@ import { readFileSync } from 'node:fs';
 const worker = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
 
 test('service worker cache is bumped for the current shell', () => {
-  assert(worker.includes('const cacheName = `${prefix}2026q4-v9`;'));
-  assert(!worker.includes('2026q4-v8'));
+  assert(worker.includes('const cacheName = `${prefix}2026q4-v10`;'));
+  assert(!worker.includes('2026q4-v9'));
 });

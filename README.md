@@ -17,8 +17,9 @@ What you will see in one minute:
 For a 30-second introduction, select **Run 30s Judge Demo** above the workbench.
 The live proof card calls the audit engine on fresh fictional ER and clean-control
 fixtures and shows each case's computed review flags and matching balance checks.
-It leaves the selected bill, locality and edits unchanged. Flags are questions,
-not confirmed errors or savings, and zero flags does not prove correctness.
+Select the same button again to stop the walkthrough early. It leaves the selected bill,
+locality and edits unchanged. Flags are questions, not confirmed errors or savings,
+and zero flags does not prove correctness.
 
 **Never enter or import real health information, SSNs, bills or account numbers.** This is not a bill adjudicator or medical, billing or legal advice.
 

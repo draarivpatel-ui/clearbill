@@ -60,22 +60,72 @@ function cell(row, label, content, cls) {
 
 function announce(text) { $('announcer').textContent = text; }
 
-function runJudgeDemo() {
-  const results = node('ul', '', 'judge-proof-results');
-  for (const id of ['demo-er', 'demo-clean']) {
-    const report = audit(createCase(id));
-    const matched = report.balances.filter(row => row.matches).length;
-    const item = node('li');
-    item.append(
-      node('strong', CASES[id].name),
-      node('span', `${report.reviewCount} review flags; ${matched} of ${report.balances.length} balance checks match.`),
-    );
-    results.append(item);
-  }
-  $('judge-demo-proof').replaceChildren(
-    results,
-    node('p', 'Flags are questions, not confirmed errors or savings. Zero flags does not prove a bill correct.'),
+let judgeSession = null;
+
+function judgeResultItem(id) {
+  const report = audit(createCase(id));
+  const matched = report.balances.filter(row => row.matches).length;
+  const item = node('li');
+  item.append(
+    node('strong', CASES[id].name),
+    node('span', `${report.reviewCount} review flags; ${matched} of ${report.balances.length} balance checks match.`),
   );
+  return item;
+}
+
+function setJudgeDemoActive(active) {
+  const button = $('judge-demo-run');
+  button.textContent = active ? 'Stop judge demo' : 'Run 30s Judge Demo';
+  button.setAttribute('aria-pressed', String(active));
+}
+
+function cancelJudgeDemo() {
+  if (!judgeSession) return;
+  judgeSession.cancelled = true;
+  judgeSession = null;
+  setJudgeDemoActive(false);
+  $('judge-demo-proof').replaceChildren(node('p', 'Demo stopped before completion. Run it again for the full comparison.'));
+}
+
+function judgePause(session, ms) {
+  return new Promise(resolve => setTimeout(() => resolve(!session.cancelled), ms));
+}
+
+function runJudgeDemo() {
+  if (judgeSession) {
+    cancelJudgeDemo();
+    return;
+  }
+  const session = { cancelled: false };
+  judgeSession = session;
+  setJudgeDemoActive(true);
+  void (async () => {
+    try {
+      $('judge-demo-proof').replaceChildren(node('p', 'Checking the fictional ER bill with the real audit engine...'));
+      if (!await judgePause(session, 500)) return;
+      const results = node('ul', '', 'judge-proof-results');
+      results.append(judgeResultItem('demo-er'));
+      $('judge-demo-proof').replaceChildren(
+        node('p', 'ER comparison checked. Running the clean control...'),
+        results,
+      );
+      if (!await judgePause(session, 500)) return;
+      results.append(judgeResultItem('demo-clean'));
+      $('judge-demo-proof').replaceChildren(
+        results,
+        node('p', 'Flags are questions, not confirmed errors or savings. Zero flags does not prove a bill correct.'),
+      );
+    } catch {
+      if (!session.cancelled) {
+        $('judge-demo-proof').replaceChildren(node('p', 'Demo stopped. Check the audit engine, then try again.'));
+      }
+    } finally {
+      if (judgeSession === session) {
+        judgeSession = null;
+        setJudgeDemoActive(false);
+      }
+    }
+  })();
 }
 
 const titleFor = view => (view === 'audit' ? 'case-title' : `${view}-title`);

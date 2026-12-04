@@ -198,6 +198,30 @@ async function runViewport(cdp, app, scratch, width, height) {
     }
     assert.equal(await evaluate('navigator.serviceWorker.controller.scriptURL'), `${route}sw.js`);
     assert.equal(await evaluate('(async () => (await navigator.serviceWorker.ready).scope)()'), route);
+
+    await click('#judge-demo-run');
+    assert.equal(await evaluate(`${q('#judge-demo-run')}.textContent`), 'Stop judge demo');
+    assert.equal(await evaluate(`${q('#judge-demo-run')}.getAttribute('aria-pressed')`), 'true');
+    await click('#judge-demo-run');
+    await wait(`${q('#judge-demo-run')}.getAttribute('aria-pressed') === 'false'`, 'judge demo early stop');
+    assert.match(await text('#judge-demo-proof'), /Demo stopped before completion/);
+    assert.equal(await evaluate(`document.querySelectorAll('.judge-proof-results li').length`), 0);
+    mark(`${width}x${height} judge demo early-stop cancel`);
+
+    await click('#judge-demo-run');
+    await wait(`document.querySelectorAll('.judge-proof-results li').length === 2 && ${q('#judge-demo-run')}.getAttribute('aria-pressed') === 'false'`, 'judge demo completion');
+    assert(await evaluate(`(async () => {
+      const [{ audit }, { createCase }] = await Promise.all([import('./src/engine.js'), import('./src/fixtures.js')]);
+      const rows = [...document.querySelectorAll('.judge-proof-results li')];
+      return ['demo-er', 'demo-clean'].every((id, index) => {
+        const report = audit(createCase(id));
+        const matched = report.balances.filter(row => row.matches).length;
+        return rows[index]?.textContent.includes(report.reviewCount + ' review flags; ' + matched + ' of ' + report.balances.length + ' balance checks match');
+      });
+    })()`), 'judge proof differs from live engine replay');
+    assert.match(await text('#judge-demo-proof'), /Zero flags does not prove a bill correct/);
+    mark(`${width}x${height} judge demo full completion matches the engine`);
+
     assert.equal(await text('#finding-count'), '4');
     assert.equal(await evaluate('document.querySelectorAll("#ledger tbody tr").length'), 7);
     assert.equal(await evaluate('document.querySelectorAll("#findings [data-level=review]").length'), 4);
