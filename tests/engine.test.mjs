@@ -74,6 +74,7 @@ for (const [id, locality, expected, topics] of [
   ['demo-er', 'locality-a', ['exact-duplicate', 'near-duplicate', 'ptp-pair-review', 'mue-units'], ['duplicate', 'ptp', 'mue', 'aid']],
   ['demo-imaging', 'locality-b', ['gfe-threshold'], ['gfe', 'aid']],
   ['demo-clean', 'locality-c', [], ['clean', 'aid']],
+  ['demo-surprise', 'locality-b', ['exact-duplicate', 'ptp-pair-review', 'out-of-network'], ['duplicate', 'ptp', 'oono', 'aid']],
 ]) {
   test(`synthetic reference result ${id}`, () => {
     const input = createCase(id);

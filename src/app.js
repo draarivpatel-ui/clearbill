@@ -2,6 +2,9 @@ import { CASES, CATALOG, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, LOCALITIES, SOURC
 import { audit, calculateReference, parseDollars, screenFpl, usd } from './engine.js';
 import { canonical, makeBundle, makeCsv, MAX_BUNDLE_BYTES, openSummary, sealSummary, verifyBundle } from './exchange.js';
 import { createCase } from './fixtures.js';
+import { buildLetter } from './letter-builder.js';
+import { summaryJson, summaryMarkdown } from './summary-card.js';
+import { mountTour } from './tour.js';
 import { COPY, worksheetTopics } from './worksheet.js';
 
 const $ = id => document.getElementById(id);
@@ -26,6 +29,7 @@ const findingTags = {
   'exact-duplicate': 'Duplicate', 'near-duplicate': 'Similarity', 'ptp-pair-review': 'Coding pair',
   'ptp-no-exception': 'Coding pair', 'ptp-modifier-unverified': 'Modifier check', 'ptp-documented-review': 'Documentation',
   'mue-units': 'Unit limit', 'gfe-threshold': 'Estimate', 'gfe-context': 'Dispute context',
+  'out-of-network': 'Network check',
 };
 
 function node(tag, text = '', className = '') {
@@ -137,6 +141,7 @@ function showView(view, focus = true) {
   for (const panel of all('[data-panel]')) panel.hidden = panel.dataset.panel !== view;
   if (view === 'worksheet') renderWorksheet();
   if (view === 'reference') renderReference();
+  if (view === 'letter') renderLetter();
   if (view === 'reasoning') reasoning.api?.update(state.snapshot);
   if (focus) $(titleFor(view)).focus();
 }
@@ -206,6 +211,7 @@ function render() {
   renderFindings();
   if (state.view === 'worksheet') renderWorksheet();
   if (state.view === 'reference') renderReference();
+  if (state.view === 'letter') renderLetter();
 }
 
 function renderTotals(snapshot) {
@@ -371,6 +377,11 @@ function renderWorksheet() {
   for (const button of all('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === language));
 }
 
+function renderLetter() {
+  $('letter-output').textContent = buildLetter(state.snapshot, state.report);
+  $('letter-status').textContent = '';
+}
+
 function updateEditLines() {
   const select = $('edit-line');
   select.replaceChildren(...state.snapshot.lines.map(line => option(line.id, `${line.id.replace('line-', 'L')} / ${CATALOG[line.code].name} / ${ENTITY[line.entity]}`)));
@@ -492,6 +503,11 @@ async function receiveShare(event) {
 
 function initialize() {
   $('judge-demo-run').addEventListener('click', runJudgeDemo);
+  const tour = mountTour($('tour'), { returnFocus: $('tour-start') });
+  $('tour-start').addEventListener('click', () => {
+    showView('audit', false);
+    tour.start();
+  });
   $('case-list').replaceChildren(...Object.entries(CASES).map(([id, info], index) => {
     const button = node('button', '', 'case-button');
     button.type = 'button';
@@ -512,7 +528,7 @@ function initialize() {
   for (const [key, name] of [
     ['mpfs', 'CMS October 2026 relative value files'], ['ptp', 'CMS NCCI PTP edits overview'], ['ncciLab', 'CMS NCCI laboratory policy examples'],
     ['ncciSurgery', 'CMS surgical modifier example'], ['modifiers', 'CMS NCCI modifier guidance'], ['mue', 'CMS Medicare practitioner MUE tables'],
-    ['ppdr', 'CMS self-pay dispute guidance'], ['fpl', '2026 HHS poverty guidelines'], ['irs', 'IRS financial assistance policy'],
+    ['ppdr', 'CMS self-pay dispute guidance'], ['nsa', 'CMS No Surprises Act overview'], ['fpl', '2026 HHS poverty guidelines'], ['irs', 'IRS financial assistance policy'],
   ]) {
     const li = node('li'); li.append(link(key, name)); sources.append(li);
   }
@@ -544,6 +560,26 @@ function initialize() {
     exportMessage('Fictional audit ledger downloaded.');
   });
   $('export-json').addEventListener('click', exportJson);
+  $('export-summary-md').addEventListener('click', () => {
+    download(`clearbill-${state.snapshot.id}-summary-card.md`, summaryMarkdown(state.snapshot, state.report), 'text/markdown;charset=utf-8');
+    exportMessage('Markdown summary card downloaded.');
+  });
+  $('export-summary-json').addEventListener('click', () => {
+    download(`clearbill-${state.snapshot.id}-summary-card.json`, summaryJson(state.snapshot, state.report), 'application/json');
+    exportMessage('JSON summary card downloaded.');
+  });
+  $('letter-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('letter-output').textContent);
+      $('letter-status').textContent = 'Letter copied to the clipboard.';
+    } catch {
+      $('letter-status').textContent = 'Clipboard blocked by the browser. Select the letter text and copy it manually.';
+    }
+  });
+  $('letter-download').addEventListener('click', () => {
+    download(`clearbill-${state.snapshot.id}-letter.txt`, `${$('letter-output').textContent}\n`, 'text/plain;charset=utf-8');
+    $('letter-status').textContent = 'Letter downloaded as a text file.';
+  });
   $('replay-file').addEventListener('change', checkFile);
   $('share-seal').addEventListener('click', makeShare);
   $('share-open-form').addEventListener('submit', receiveShare);

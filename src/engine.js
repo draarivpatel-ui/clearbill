@@ -240,6 +240,17 @@ function codingEdits(lines) {
   return results;
 }
 
+function networkFindings(lines) {
+  const results = [];
+  for (const line of lines) {
+    if (line.entity !== 'demo-oono') continue;
+    results.push(finding('out-of-network', 'review', 'Possible surprise out-of-network charge',
+      `${ENTITY[line.entity]} billed ${usd(line.billed)} for ${line.code} on ${line.day}. Ask the plan whether federal No Surprises Act protections limit an out-of-network balance for this service, and request the in-network rate in writing.`,
+      [line], 'nsa'));
+  }
+  return results;
+}
+
 function reconcile(lines, totals, selfPay) {
   const charged = lines.reduce((sum, line) => sum + line.billed, 0);
   const { billed, adjustment, allowed, deductible, coinsurance, copay, insurer, patient } = totals;
@@ -261,6 +272,7 @@ export function audit(snapshot) {
   const findings = [
     ...repeatedLines(lines),
     ...codingEdits(lines),
+    ...networkFindings(lines),
     ...balances.filter(row => !row.matches).map(row => finding(`math-${row.key}`, 'review', 'Amounts do not reconcile',
       `${row.label}. Calculated ${usd(row.computed)}, reported ${usd(row.reported)}.`, [])),
   ];

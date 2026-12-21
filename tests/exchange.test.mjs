@@ -19,7 +19,7 @@ for (const [value, expected] of [
   ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'],
 ]) test(`SHA-256 known vector ${JSON.stringify(value)}`, async () => assert.equal(await sha256(value), expected));
 
-for (const [id, expected] of [['demo-er', 4], ['demo-imaging', 1], ['demo-clean', 0]]) {
+for (const [id, expected] of [['demo-er', 4], ['demo-imaging', 1], ['demo-clean', 0], ['demo-surprise', 3]]) {
   test(`JSON digest, immutable snapshot and replay for ${id}`, async () => {
     const source = createCase(id);
     const doc = await makeBundle(source);
@@ -73,7 +73,7 @@ for (const [cell, expected] of [
   ['\u200b=1', `"'\u200b=1"`], ['\u200e=1', `"'\u200e=1"`], ['\u202a=1', `"'\u202a=1"`], ['\u2060=1', `"'\u2060=1"`], ['\u009f=1', `"'\u009f=1"`],
   ['"hi",quoted', '"""hi"",quoted"'], ['hello\nworld', '"hello\nworld"'], [null, '""'], [-8, '-8'], [12500, '12500'],
 ]) test(`spreadsheet-safe field ${JSON.stringify(cell)}`, () => assert.equal(csvCell(cell), expected));
-for (const [id, count] of [['demo-er', 16], ['demo-imaging', 8], ['demo-clean', 8]]) {
+for (const [id, count] of [['demo-er', 16], ['demo-imaging', 8], ['demo-clean', 8], ['demo-surprise', 14]]) {
   test(`CSV ${id} preserves every record and exact integer cents`, () => {
     const csv = makeCsv(createCase(id));
     const rows = csv.trimEnd().split('\r\n');

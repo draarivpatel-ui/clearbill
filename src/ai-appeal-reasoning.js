@@ -49,14 +49,14 @@ export function benchmarkLines(snapshot, report) {
 const CONFIDENCE = Object.freeze({
   'exact-duplicate': 95, 'near-duplicate': 65, 'ptp-no-exception': 90, 'ptp-modifier-unverified': 75,
   'ptp-pair-review': 60, 'ptp-documented-review': 35, 'mue-units': 85, 'gfe-threshold': 80,
-  'gfe-context': 40, 'math-patient-total': 88, 'math-line-total': 88, 'math-allowed-total': 88, 'math-payer-total': 88,
+  'gfe-context': 40, 'out-of-network': 70, 'math-patient-total': 88, 'math-line-total': 88, 'math-allowed-total': 88, 'math-payer-total': 88,
 });
 const RULE_TEXT = Object.freeze({
   'exact-duplicate': 'Repeat-charge screen', 'near-duplicate': 'Repeat-charge screen',
   'ptp-no-exception': 'NCCI PTP indicator 0', 'ptp-modifier-unverified': 'NCCI PTP modifier evidence',
   'ptp-pair-review': 'NCCI PTP component pair', 'ptp-documented-review': 'NCCI PTP documented exception',
   'mue-units': 'CMS medically unlikely edit', 'gfe-threshold': 'CMS self-pay $400 and 120-day screens',
-  'gfe-context': 'CMS self-pay dispute context', 'math-patient-total': 'Ledger reconciliation',
+  'gfe-context': 'CMS self-pay dispute context', 'out-of-network': 'No Surprises Act network screen', 'math-patient-total': 'Ledger reconciliation',
   'math-line-total': 'Ledger reconciliation', 'math-allowed-total': 'Ledger reconciliation', 'math-payer-total': 'Ledger reconciliation',
 });
 const RATIONALE = Object.freeze({
@@ -69,6 +69,7 @@ const RATIONALE = Object.freeze({
   'mue-units': 'Same-biller same-day units exceed the selected published cap.',
   'gfe-threshold': 'The inclusive $400 amount screen and 120-day window both pass on the fictional dates.',
   'gfe-context': 'A screen failed; the amount still warrants a call.',
+  'out-of-network': 'The fixture marks this biller as out of network. Federal protections may limit the balance; confirm network status with the plan before paying.',
   'math-patient-total': 'Reported patient share does not equal the computed cost-sharing sum.',
   'math-line-total': 'Reported billed total does not equal the sum of line charges.',
   'math-allowed-total': 'Reported allowed amount does not equal billed minus adjustment.',
@@ -107,6 +108,8 @@ function questionedFor(finding, lineById, report, snapshot) {
     }
     case 'gfe-threshold':
       return report.estimate?.state === 'potential-ppdr' ? report.estimate.gap : 0;
+    case 'out-of-network':
+      return lines.reduce((sum, line) => sum + line.billed, 0);
     case 'math-patient-total': {
       const row = report.balances.find(balance => balance.key === 'patient-total');
       return row && row.reported > row.computed ? row.reported - row.computed : 0;

@@ -289,11 +289,12 @@ for (const [region, size, income, band] of [
 test('case comparator reproduces the documented flag counts', () => {
   const summaries = caseSummaries();
   assert.deepEqual(summaries.map(row => row.id), Object.keys(CASES));
-  assert.deepEqual(summaries.map(row => row.review), [4, 1, 0]);
+  assert.deepEqual(summaries.map(row => row.review), [4, 1, 0, 3]);
   assert(summaries.every(row => row.matched === 4 && row.checks === 4));
   assert.deepEqual(summaries[0].kinds, ['exact-duplicate', 'near-duplicate', 'ptp-pair-review', 'mue-units']);
   assert.deepEqual(summaries[1].kinds, ['gfe-threshold']);
   assert.deepEqual(summaries[2].kinds, []);
+  assert.deepEqual(summaries[3].kinds, ['exact-duplicate', 'ptp-pair-review', 'out-of-network']);
   assert.equal(summaries[1].estimate, 'potential-ppdr');
   assert.equal(summaries[0].estimate, 'none');
 });

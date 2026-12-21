@@ -35,6 +35,18 @@ export function createCase(id, locality = Object.hasOwn(CASES, id) ? CASES[id].l
       totals: { billed: 21000, adjustment: 9000, allowed: 12000, deductible: 0, coinsurance: 0, copay: 2500, insurer: 9500, patient: 2500 },
       gfe: null,
     },
+    'demo-surprise': {
+      lines: [
+        line(1, erDay, '99285', 'hospital', 'facility', 240000),
+        line(2, erDay, '99285', 'hospital', 'facility', 240000),
+        line(3, erDay, '99285', 'oono', 'facility', 115000),
+        line(4, erDay, '74177', 'imaging', 'office', 330000),
+        line(5, erDay, '80053', 'lab', 'facility', 18500),
+        line(6, erDay, '82947', 'lab', 'facility', 4200),
+      ],
+      totals: { billed: 947700, adjustment: 500000, allowed: 447700, deductible: 100000, coinsurance: 47700, copay: 0, insurer: 300000, patient: 147700 },
+      gfe: null,
+    },
   };
   return { id, locality, ...cases[id] };
 }

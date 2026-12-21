@@ -49,11 +49,13 @@ export const ENTITY = Object.freeze({
   'demo-hospital': 'Hospital outpatient',
   'demo-lab': 'Billing laboratory',
   'demo-imaging': 'Imaging center',
+  'demo-oono': 'Out-of-network provider',
 });
 export const CASES = Object.freeze({
   'demo-er': Object.freeze({ name: 'ER visit', detail: 'Unbundled labs and duplicate charges', setting: 'Emergency care', locality: 'locality-a', coverage: 'Insured EOB' }),
   'demo-imaging': Object.freeze({ name: 'Outpatient imaging', detail: 'Self-pay bill above its written estimate', setting: 'Scheduled imaging', locality: 'locality-b', coverage: 'Self-pay bill' }),
   'demo-clean': Object.freeze({ name: 'Routine follow-up', detail: 'Clean itemized bill control', setting: 'Office care', locality: 'locality-c', coverage: 'Insured EOB' }),
+  'demo-surprise': Object.freeze({ name: 'Out-of-network ER & imaging', detail: 'Duplicate facility fee, unbundled pair and a surprise out-of-network charge', setting: 'Emergency care', locality: 'locality-b', coverage: 'Insured EOB' }),
 });
 
 export const SOURCES = Object.freeze({
@@ -65,6 +67,7 @@ export const SOURCES = Object.freeze({
   modifiers: 'https://www.cms.gov/files/document/01-chapter1-ncci-medicare-policy-manual-2026-final.pdf',
   mue: 'https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues',
   ppdr: 'https://www.cms.gov/initiatives/your-patient-rights/medical-bill-rights/get-help/dispute-bill',
+  nsa: 'https://www.cms.gov/nosurprises',
   fpl: 'https://www.govinfo.gov/content/pkg/FR-2026-01-15/html/2026-00755.htm',
   irs: 'https://www.irs.gov/charities-non-profits/financial-assistance-policy-and-emergency-medical-care-policy-section-501r4',
 });

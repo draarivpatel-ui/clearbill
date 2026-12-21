@@ -35,6 +35,7 @@
     <button type="button" data-view="audit" aria-pressed="true">Audit</button>
     <button type="button" data-view="reference" aria-pressed="false">Reference</button>
     <button type="button" data-view="worksheet" aria-pressed="false">Worksheet</button>
+    <button type="button" data-view="letter" aria-pressed="false">Letter</button>
     <button type="button" data-view="lab" aria-pressed="false">Lab</button>
     <button type="button" data-view="reasoning" aria-pressed="false">AI Lab</button>
   </nav>
@@ -43,7 +44,10 @@
 <section class="judge-demo" aria-label="Judge demo">
   <div class="judge-demo-intro">
     <p class="judge-problem">Medical bills can balance and still hide duplicate charges; ClearBill shows learners which lines to question.</p>
-    <button type="button" id="judge-demo-run" class="primary" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false">Run 30s Judge Demo</button>
+    <div class="judge-actions">
+      <button type="button" id="judge-demo-run" class="primary" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false">Run 30s Judge Demo</button>
+      <button type="button" id="tour-start" class="primary" aria-controls="tour">Take the 60-second tour</button>
+    </div>
   </div>
   <div class="judge-proof-card">
     <h2>Live demo proof</h2>
@@ -137,6 +141,8 @@
         <div class="actions">
           <button type="button" id="export-csv">Export CSV</button>
           <button type="button" id="export-json">Export audit bundle</button>
+          <button type="button" id="export-summary-md">Summary card (.md)</button>
+          <button type="button" id="export-summary-json">Summary card (.json)</button>
           <button type="button" id="share-seal">Seal a share summary</button>
           <div class="field replay">
             <label for="replay-file">Verify a saved audit bundle</label>
@@ -156,6 +162,16 @@
           <p id="export-status" role="status"></p>
         </div>
       </details>
+    </section>
+    <section data-panel="letter" id="letter-panel" hidden aria-labelledby="letter-title">
+      <h1 id="letter-title" tabindex="-1">Dispute letter builder</h1>
+      <p class="caveat"><strong>Educational template, not legal or medical advice.</strong> This letter is generated deterministically from the flagged lines of the current fictional bill. Review and edit it before sending anything, and never include real personal health information.</p>
+      <div class="letter-toolbar">
+        <button type="button" id="letter-copy">Copy letter</button>
+        <button type="button" id="letter-download">Download letter (.txt)</button>
+      </div>
+      <pre id="letter-output" class="letter-output" tabindex="0" aria-label="Generated dispute letter"></pre>
+      <p id="letter-status" role="status"></p>
     </section>
     <section data-panel="reference" id="reference-panel" hidden aria-labelledby="reference-title">
       <h1 id="reference-title" tabindex="-1">Medicare reference</h1>
@@ -377,6 +393,19 @@
     </section>
   </div>
 </main>
+<div id="tour" class="tour" hidden>
+  <div class="tour-backdrop"></div>
+  <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body">
+    <p id="tour-count" class="tour-count"></p>
+    <h2 id="tour-title" tabindex="-1"></h2>
+    <p id="tour-body"></p>
+    <div class="tour-actions">
+      <button type="button" id="tour-prev">Back</button>
+      <button type="button" id="tour-next" class="primary">Next</button>
+      <button type="button" id="tour-skip">Skip tour</button>
+    </div>
+  </div>
+</div>
 <footer class="foot">
   <p>ClearBill is a practice tool built on fictional bills. It is not medical, billing or legal advice, and nothing you type leaves this browser.</p>
 </footer>

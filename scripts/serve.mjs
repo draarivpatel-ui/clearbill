@@ -8,6 +8,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const assets = new Set([
   'index.html', 'styles.css', 'favicon.svg', 'sw.js', 'src/app.js', 'src/data.js', 'src/engine.js',
   'src/exchange.js', 'src/fixtures.js', 'src/worksheet.js', 'src/sensitivity-lab.js', 'src/ai-appeal-reasoning.js',
+  'src/letter-builder.js', 'src/summary-card.js', 'src/tour.js',
 ]);
 const root = new URL('../', import.meta.url);
 

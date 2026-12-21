@@ -443,7 +443,7 @@ export function selfTests() {
     }],
     ['cases', () => {
       const summaries = caseSummaries();
-      check(summaries.map(row => row.review).join(',') === '4,1,0', 'fictional flag counts');
+      check(summaries.map(row => row.review).join(',') === '4,1,0,3', 'fictional flag counts');
       check(summaries.every(row => row.matched === 4 && row.checks === 4), 'four balance checks each');
       check(summaries[0].kinds.join(',') === 'exact-duplicate,near-duplicate,ptp-pair-review,mue-units', 'ER flag kinds');
       check(summaries[1].estimate === 'potential-ppdr' && summaries[0].estimate === 'none', 'estimate states');
