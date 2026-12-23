@@ -6,6 +6,7 @@ export const TOUR_STEPS = Object.freeze([
     target: '#case-list',
     title: 'Pick a fictional bill',
     body: 'Every scenario in this rail is invented. Start with "Out-of-network ER & imaging" to see a duplicate facility fee, an unbundled code pair and a surprise out-of-network charge.',
+    caseId: 'demo-surprise',
   }),
   Object.freeze({
     target: '#findings',
@@ -15,7 +16,7 @@ export const TOUR_STEPS = Object.freeze([
   Object.freeze({
     target: '[data-view="letter"]',
     title: 'Open the letter builder',
-    body: 'The Letter view turns the flagged lines into a plain-language itemized-bill and billing-review request you can copy or download.',
+    body: 'The Letter view turns the flagged lines into a plain-language itemized-bill and billing-review request you can copy, edit, download or print.',
   }),
   Object.freeze({
     target: '#export-details',
@@ -24,7 +25,7 @@ export const TOUR_STEPS = Object.freeze([
   }),
 ]);
 
-export function mountTour(root, { returnFocus = null } = {}) {
+export function mountTour(root, { returnFocus = null, onStep = null } = {}) {
   const card = root.querySelector('.tour-card');
   const count = root.querySelector('#tour-count');
   const title = root.querySelector('#tour-title');
@@ -78,6 +79,7 @@ export function mountTour(root, { returnFocus = null } = {}) {
     body.textContent = step.body;
     prev.disabled = index === 0;
     next.textContent = index === TOUR_STEPS.length - 1 ? 'Finish' : 'Next';
+    if (onStep) onStep(step, index);
     place();
     title.focus({ preventScroll: true });
   }

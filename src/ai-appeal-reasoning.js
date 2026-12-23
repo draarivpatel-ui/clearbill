@@ -2,7 +2,7 @@
 // engine for fictional bills. Every trace step is reproducible integer math.
 // No network calls, no remote model: the optional assist adapter only builds a
 // PII-scrubbed request payload the user may carry to their own endpoint.
-import { CASES, CATALOG, LOCALITIES, RULESET } from './data.js';
+import { CASES, CATALOG, ENTITY, LOCALITIES, RULESET } from './data.js';
 import { audit, usd } from './engine.js';
 import { canonical } from './exchange.js';
 import { createCase } from './fixtures.js';
@@ -69,7 +69,7 @@ const RATIONALE = Object.freeze({
   'mue-units': 'Same-biller same-day units exceed the selected published cap.',
   'gfe-threshold': 'The inclusive $400 amount screen and 120-day window both pass on the fictional dates.',
   'gfe-context': 'A screen failed; the amount still warrants a call.',
-  'out-of-network': 'The fixture marks this biller as out of network. Federal protections may limit the balance; confirm network status with the plan before paying.',
+  'out-of-network': 'The fixture marks this biller as out of network. Federal No Surprises Act protections may limit the balance bill; request the in-network rate in writing before paying.',
   'math-patient-total': 'Reported patient share does not equal the computed cost-sharing sum.',
   'math-line-total': 'Reported billed total does not equal the sum of line charges.',
   'math-allowed-total': 'Reported allowed amount does not equal billed minus adjustment.',
@@ -173,17 +173,26 @@ export function coverageTree(snapshot, report) {
       outcomeReason: 'Every fictional screen passes: written estimate, election, at least $400 over, and inside 120 days. This suggests eligibility review, not a ruling.' };
   }
   const emergency = CASES[snapshot.id].setting === 'Emergency care';
+  const oonLines = snapshot.lines.filter(line => line.entity === 'demo-oono');
+  const hasOon = oonLines.length > 0;
+  const oonTotal = oonLines.reduce((sum, line) => sum + line.billed, 0);
   push('emergency', 'Emergency care setting?', emergency ? 'yes' : 'no',
     emergency ? 'The fictional episode is emergency care.' : 'The fictional episode is scheduled or office care.');
-  push('network-status', 'Out-of-network status on file?', 'unknown',
-    'The fictional fixture does not record the network status of any biller.');
-  push('ancillary', 'Ancillary provider at an in-network facility?', 'unknown',
-    'Federal protections can limit balance billing for ancillary services at in-network facilities, but the fixture has no facility-network field.');
+  push('network-status', 'Out-of-network status on file?', hasOon ? 'yes' : 'no',
+    hasOon
+      ? `The fixture marks ${oonLines.length} line${oonLines.length === 1 ? '' : 's'} totalling ${usd(oonTotal)} as billed by an out-of-network provider. Federal No Surprises Act protections may limit the balance bill.`
+      : 'Every biller in this fictional fixture is in-network.');
+  push('ancillary', 'Ancillary provider at an in-network facility?', hasOon ? 'yes' : 'unknown',
+    hasOon
+      ? 'An out-of-network provider billed at this facility. Federal protections can limit balance billing for ancillary services at in-network facilities.'
+      : 'Federal protections can limit balance billing for ancillary services at in-network facilities, but the fixture has no facility-network field.');
   return { coverage: 'insured', branches,
     outcome: emergency ? 'nsa-emergency-review' : 'nsa-ancillary-review',
-    outcomeReason: emergency
-      ? 'Federal emergency protections may limit out-of-network balance billing. Confirm network status with the plan before assuming a balance is owed.'
-      : 'For scheduled insured care, ask the plan whether every biller was in-network and whether any ancillary protection applies.' };
+    outcomeReason: hasOon
+      ? `The fixture records ${usd(oonTotal)} in out-of-network charges. Federal ${emergency ? 'emergency' : 'ancillary'} protections may limit balance billing. Request the in-network rate in writing before paying.`
+      : emergency
+        ? 'Federal emergency protections may limit out-of-network balance billing. Confirm network status with the plan before assuming a balance is owed.'
+        : 'For scheduled insured care, ask the plan whether every biller was in-network and whether any ancillary protection applies.' };
 }
 
 // Stage 4: prioritized appeal plan plus the recoverable range.
@@ -221,9 +230,17 @@ export function actionPlan(snapshot, report, tree, coding) {
       lineIds: [], effectCents: mathCents || null });
   }
   if (tree.coverage === 'insured') {
-    plan.push({ id: 'network', action: 'Confirm the network status of every biller with the plan',
-      rationale: 'The fixture does not record network status. Federal protections may limit out-of-network balances.',
-      lineIds: [], effectCents: null });
+    const oonCents = questioned('out-of-network');
+    const oonLineIds = lineIds('out-of-network');
+    if (oonCents > 0) {
+      plan.push({ id: 'network', action: 'Request the in-network rate for the out-of-network charge in writing',
+        rationale: 'The fixture marks this biller as out of network. Federal No Surprises Act protections may limit the balance bill for emergency or ancillary services.',
+        lineIds: oonLineIds, effectCents: oonCents });
+    } else {
+      plan.push({ id: 'network', action: 'Confirm the network status of every biller with the plan',
+        rationale: 'The fixture does not record network status. Federal protections may limit out-of-network balances.',
+        lineIds: [], effectCents: null });
+    }
   }
   plan.push({ id: 'verify', action: 'Match the itemized bill against visit records and the plan explanation',
     rationale: 'Every flagged line should correspond to a service that was actually delivered and documented.',
@@ -277,12 +294,14 @@ export function recoverableRange(snapshot, coding, report = null) {
         .reduce((sum, id) => sum + copyBilled(id), 0);
       amount = Math.max(0, amount - overlapping);
       strong += amount;
+    } else if (item.kind === 'out-of-network') {
+      strong += amount;
     }
     independent += amount;
   }
 
   const overlapAdjustmentCents = Math.max(0, gross - independent);
-  const cap = snapshot.totals.patient;
+  const cap = snapshot.totals.billed;
   const highCents = Math.min(independent, cap);
   const lowCents = Math.min(strong, highCents);
   const hasReviewFlags = coding.some(item => item.level === 'review');
@@ -292,7 +311,7 @@ export function recoverableRange(snapshot, coding, report = null) {
       ? 'Nothing was flagged on this fictional bill.'
       : lowCents === 0 && highCents === 0
         ? 'Flags fired, but no questioned amount remains after overlaps and the patient-share cap.'
-        : `Questioned amounts, not a prediction: the low end counts only the strongest independent items. The high end counts exact-duplicate overlaps once before capping at the reported patient share.${overlapAdjustmentCents ? ` Gross questioned amount ${usd(gross)}; ${usd(overlapAdjustmentCents)} is shared by overlapping duplicate explanations.` : ''}`,
+        : `Questioned amounts, not a prediction: the low end counts only the strongest independent items. The high end counts exact-duplicate overlaps once before capping at the total billed amount.${overlapAdjustmentCents ? ` Gross questioned amount ${usd(gross)}; ${usd(overlapAdjustmentCents)} is shared by overlapping duplicate explanations.` : ''}`,
   };
 }
 

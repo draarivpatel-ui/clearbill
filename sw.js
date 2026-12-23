@@ -1,5 +1,5 @@
 const prefix = 'clearbill-';
-const cacheName = `${prefix}2026q4-v13`;
+const cacheName = `${prefix}2026q4-v14`;
 const root = self.registration.scope;
 const paths = [
   'index.html', 'styles.css', 'favicon.svg', 'src/app.js', 'src/data.js', 'src/fixtures.js',

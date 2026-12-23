@@ -55,3 +55,43 @@ test('the tour script positions the card with CSSOM properties only', () => {
   assert.match(source, /card\.style\.(?:left|top|width) =/);
   assert.doesNotMatch(source, /setAttribute\(\s*['"]style/);
 });
+
+test('the tour spotlight CSS lifts the target above the dark backdrop', () => {
+  const css = read('styles.css');
+  const spotlight = css.match(/\.tour-spotlight\s*\{[^}]+\}/s);
+  assert(spotlight, 'tour-spotlight rule exists');
+  assert.match(spotlight[0], /z-index:\s*61/, 'spotlight z-index exceeds the tour backdrop z-index of 60');
+  assert.match(spotlight[0], /position:\s*relative/, 'spotlight creates a stacking context');
+});
+
+test('the first tour step switches to the out-of-network surprise scenario', () => {
+  const first = TOUR_STEPS[0];
+  assert.equal(first.caseId, 'demo-surprise');
+  assert.match(first.body, /[Oo]ut-of-network/);
+});
+
+test('the tour supports an onStep callback for case and view switching', () => {
+  const source = read('src/tour.js');
+  assert.match(source, /onStep/);
+  assert.match(source, /if \(onStep\) onStep\(step, index\)/);
+});
+
+test('the Letter tab uses an editable textarea with Copy, Download, Print and Reset buttons', () => {
+  assert.match(HTML, /<textarea id="letter-output"/);
+  assert.doesNotMatch(HTML, /<pre id="letter-output"/);
+  for (const id of ['letter-copy', 'letter-download', 'letter-print', 'letter-reset']) {
+    assert(HTML.includes(`id="${id}"`), id);
+  }
+});
+
+test('the app reads the edited letter text from the textarea value for copy and download', () => {
+  const source = read('src/app.js');
+  assert.match(source, /\$\('letter-output'\)\.value/);
+  assert.doesNotMatch(source, /\$\('letter-output'\)\.textContent/);
+});
+
+test('the Letter tab has print styles isolated from the AI lab letter print', () => {
+  const css = read('styles.css');
+  assert.match(css, /body\[data-print="letter-tab"\]/);
+  assert.match(css, /body\[data-print="letter-tab"\] #letter-output/);
+});

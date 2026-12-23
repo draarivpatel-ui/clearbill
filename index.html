@@ -169,8 +169,10 @@
       <div class="letter-toolbar">
         <button type="button" id="letter-copy">Copy letter</button>
         <button type="button" id="letter-download">Download letter (.txt)</button>
+        <button type="button" id="letter-print">Print letter</button>
+        <button type="button" id="letter-reset">Reset to generated</button>
       </div>
-      <pre id="letter-output" class="letter-output" tabindex="0" aria-label="Generated dispute letter"></pre>
+      <textarea id="letter-output" class="letter-output" rows="24" aria-label="Generated dispute letter, editable"></textarea>
       <p id="letter-status" role="status"></p>
     </section>
     <section data-panel="reference" id="reference-panel" hidden aria-labelledby="reference-title">

@@ -378,7 +378,7 @@ function renderWorksheet() {
 }
 
 function renderLetter() {
-  $('letter-output').textContent = buildLetter(state.snapshot, state.report);
+  $('letter-output').value = buildLetter(state.snapshot, state.report);
   $('letter-status').textContent = '';
 }
 
@@ -503,7 +503,17 @@ async function receiveShare(event) {
 
 function initialize() {
   $('judge-demo-run').addEventListener('click', runJudgeDemo);
-  const tour = mountTour($('tour'), { returnFocus: $('tour-start') });
+  const tour = mountTour($('tour'), {
+    returnFocus: $('tour-start'),
+    onStep: step => {
+      if (step.caseId && step.caseId !== state.snapshot.id) {
+        selectCase(step.caseId, undefined, false);
+      }
+      if (step.target === '[data-view="letter"]') showView('letter', false);
+      else if (step.target === '#export-details') showView('audit', false);
+      else showView('audit', false);
+    },
+  });
   $('tour-start').addEventListener('click', () => {
     showView('audit', false);
     tour.start();
@@ -570,15 +580,28 @@ function initialize() {
   });
   $('letter-copy').addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText($('letter-output').textContent);
+      await navigator.clipboard.writeText($('letter-output').value);
       $('letter-status').textContent = 'Letter copied to the clipboard.';
     } catch {
+      $('letter-output').focus();
+      $('letter-output').select();
       $('letter-status').textContent = 'Clipboard blocked by the browser. Select the letter text and copy it manually.';
     }
   });
   $('letter-download').addEventListener('click', () => {
-    download(`clearbill-${state.snapshot.id}-letter.txt`, `${$('letter-output').textContent}\n`, 'text/plain;charset=utf-8');
+    download(`clearbill-${state.snapshot.id}-letter.txt`, `${$('letter-output').value}\n`, 'text/plain;charset=utf-8');
     $('letter-status').textContent = 'Letter downloaded as a text file.';
+  });
+  $('letter-print').addEventListener('click', () => {
+    const previous = document.body.dataset.print || '';
+    document.body.dataset.print = 'letter-tab';
+    window.addEventListener('afterprint', () => { document.body.dataset.print = previous; }, { once: true });
+    window.print();
+    $('letter-status').textContent = 'Print dialog opened for the letter.';
+  });
+  $('letter-reset').addEventListener('click', () => {
+    renderLetter();
+    $('letter-status').textContent = 'Letter reset to the generated text.';
   });
   $('replay-file').addEventListener('change', checkFile);
   $('share-seal').addEventListener('click', makeShare);

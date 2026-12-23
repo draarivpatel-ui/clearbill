@@ -9,6 +9,7 @@ import {
 import { audit } from '../src/engine.js';
 import { canonical } from '../src/exchange.js';
 import { createCase } from '../src/fixtures.js';
+import { buildLetter } from '../src/letter-builder.js';
 import { sha256Hex } from '../src/sensitivity-lab.js';
 
 const analysisFor = id => analyzeBill(createCase(id));
@@ -191,14 +192,82 @@ test('coverage tree self-pay branches resolve every outcome', () => {
   assert.equal(coverageTree(none, audit(none)).outcome, 'gfe-unavailable');
 });
 
-test('coverage tree insured branches record unknowns honestly', () => {
+test('coverage tree insured branches read network status from the fixture', () => {
   for (const [id, outcome] of [['demo-er', 'nsa-emergency-review'], ['demo-clean', 'nsa-ancillary-review']]) {
     const tree = analysisFor(id).tree;
     assert.equal(tree.coverage, 'insured');
     assert.equal(tree.outcome, outcome);
-    assert.equal(tree.branches.filter(branch => branch.answer === 'unknown').length, 2);
+    const networkBranch = tree.branches.find(branch => branch.id === 'network-status');
+    assert.equal(networkBranch.answer, 'no', `${id} has no out-of-network lines`);
     assert(tree.outcomeReason.length > 30);
   }
+});
+
+test('demo-surprise coverage tree reads the out-of-network status from the fixture', () => {
+  const tree = analysisFor('demo-surprise').tree;
+  assert.equal(tree.coverage, 'insured');
+  assert.equal(tree.outcome, 'nsa-emergency-review');
+  const networkBranch = tree.branches.find(branch => branch.id === 'network-status');
+  assert.equal(networkBranch.answer, 'yes');
+  assert.match(networkBranch.detail, /\$1,150\.00/);
+  assert.match(networkBranch.detail, /out-of-network/);
+  const ancillaryBranch = tree.branches.find(branch => branch.id === 'ancillary');
+  assert.equal(ancillaryBranch.answer, 'yes');
+  assert.match(tree.outcomeReason, /\$1,150\.00/);
+  assert.match(tree.outcomeReason, /out-of-network/);
+});
+
+test('demo-surprise action plan includes the out-of-network charge with amount and line ids', () => {
+  const plan = analysisFor('demo-surprise').plan;
+  const network = plan.find(item => item.id === 'network');
+  assert(network, 'network step exists');
+  assert.equal(network.effectCents, 115000);
+  assert.deepEqual(network.lineIds, ['line-3']);
+  assert.match(network.action, /in-network rate/i);
+  assert.match(network.rationale, /No Surprises Act/);
+});
+
+test('demo-surprise recoverable range shows a distinct low-to-high spread', () => {
+  const { recoverable } = analysisFor('demo-surprise');
+  assert.equal(recoverable.lowCents, 355000);
+  assert.equal(recoverable.highCents, 359200);
+  assert(recoverable.lowCents < recoverable.highCents, 'low must be strictly less than high');
+  assert.equal(recoverable.grossQuestionedCents, 359200);
+});
+
+test('demo-surprise AI lab letter includes the $1,150.00 out-of-network charge', () => {
+  const analysis = analysisFor('demo-surprise');
+  assert.match(analysis.letter, /\$1,150\.00/);
+  assert.match(analysis.letter, /out-of-network/i);
+  assert.match(analysis.letter, /L3/);
+  assert.match(analysis.letter, /in-network rate/i);
+});
+
+test('demo-surprise consistency across engine, AI lab and letter builder', () => {
+  const snapshot = createCase('demo-surprise');
+  const report = audit(snapshot);
+  const analysis = analyzeBill(snapshot);
+  const engineOon = report.findings.find(row => row.kind === 'out-of-network');
+  assert(engineOon, 'engine fires out-of-network finding');
+  assert.deepEqual(engineOon.lineIds, ['line-3']);
+  assert.match(engineOon.detail, /\$1,150\.00/);
+
+  const codingOon = analysis.coding.find(item => item.kind === 'out-of-network');
+  assert(codingOon, 'AI lab coding includes out-of-network');
+  assert.equal(codingOon.questionedCents, 115000);
+  assert.deepEqual(codingOon.lineIds, ['line-3']);
+
+  const treeNetwork = analysis.tree.branches.find(branch => branch.id === 'network-status');
+  assert.equal(treeNetwork.answer, 'yes');
+
+  const planNetwork = analysis.plan.find(item => item.id === 'network');
+  assert.equal(planNetwork.effectCents, 115000);
+
+  assert.match(analysis.letter, /\$1,150\.00/);
+
+  const tabLetter = buildLetter(snapshot, report);
+  assert.match(tabLetter, /\$1,150\.00/);
+  assert.match(tabLetter, /Out-of-network provider/);
 });
 
 test('action plan orders strongest steps first and always closes with assistance', () => {
