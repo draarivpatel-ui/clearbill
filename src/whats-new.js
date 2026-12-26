@@ -38,6 +38,12 @@ export const CHECKS = Object.freeze({
     const letter = buildLetter(snapshot, report, { tier: charityTier({ size: 3, income: 4_000_000 }), target });
     return letter.includes('146.4%') && letter.includes(`Fair target total ${usd(target.target)}`) && !buildLetter(snapshot, report).includes('146.4%');
   },
+  ask: () => PRESETS.every(id => {
+    const snapshot = createCase(id);
+    const report = audit(snapshot);
+    const all = fairTarget(snapshot, report);
+    return all.rows.every(row => fairTarget(snapshot, report, all.percent, new Set([row.id])).savings === all.savings - row.asked);
+  }),
   private: () => performance.getEntriesByType('resource').every(entry => new URL(entry.name, location.href).origin === location.origin),
 });
 

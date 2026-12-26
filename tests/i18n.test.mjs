@@ -127,7 +127,7 @@ test('every key the code asks for exists, and no copy is left over', () => {
     region: ['alaska', 'hawaii'], check: Object.keys(CHECKS), new: CHANGES.flatMap(name => ['area', 'before', 'after'].map(part => `${name}.${part}`)),
     error: ['code', 'charge', 'units', 'full', 'total', 'modifier', 'other'], meter: ['target', 'above', 'flagged'], bill: ['service', 'units', 'charged', 'ref', 'actions'],
     tier: ['full', 'sliding', 'negotiate'].flatMap(name => [name, `${name}Short`, `${name}Text`]),
-    why: ['duplicate', 'unbundled', 'units', 'estimate', 'network', 'facility', 'unlisted'],
+    why: ['duplicate', 'unbundled', 'units', 'estimate', 'network', 'kept', 'facility', 'unlisted'],
     compose: ['service', 'biller', 'network', 'day', 'modifier', 'evidence', 'place'], find: ['cleanText', 'blankText'],
     eob: ['billed', 'adjustment', 'allowed', 'insurer', 'deductible', 'coinsurance', 'copay', 'patient'],
     tag: ['exact-duplicate', 'near-duplicate', 'ptp-pair-review', 'ptp-no-exception', 'ptp-modifier-unverified', 'ptp-documented-review', 'mue-units', 'gfe-threshold', 'gfe-context', 'out-of-network'],

@@ -10,8 +10,10 @@ const SCALE_TENTHS = 6000;
 // Left to right on the bar. What a reader can question sits at the right end, under the savings figure.
 const PARTS = ['target', 'above', 'flagged'];
 const whole = cents => usd(cents).slice(1).replace(/\.00$/, '');
+const COUNT_MS = 520;
+const CHANGE_MS = 2600;
 
-export function mountFairTarget({ $, node, cell, option, t, language, onHousehold, onTrace }) {
+export function mountFairTarget({ $, node, cell, option, t, language, onHousehold, onTarget, onTrace }) {
   const household = { region: REGIONS[0], size: 3, income: 4_000_000 };
   let percent = DEFAULT_TARGET;
   let bill = null;
@@ -21,39 +23,101 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
   const people = count => t(count === 1 ? 'people.one' : 'people.other', { count });
   const partLabel = part => t(`meter.${part}`, { percent });
 
+  // The headline is on the page twice: large in the case header, and in a strip that stays in view further down the bill.
+  const headlines = ['meter-head', 'strip-head'].map(name => {
+    const line = node('p', '', name);
+    const savings = node('strong');
+    const ask = node('span', '', 'meter-ask');
+    const billed = node('span', '', 'meter-billed');
+    const change = node('span', '', 'meter-change');
+    const figure = node('span', '', 'meter-savings');
+    const words = node('span', '', 'meter-words');
+    figure.append(savings);
+    words.append(ask, ' ', billed);
+    change.setAttribute('aria-hidden', 'true');
+    line.append(figure, ' ', words, ' ', change);
+    return { line, savings, ask, billed, change };
+  });
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let shown = 0;
+  let frame = 0;
+  let changeFrom = null;
+  let changeTimer = 0;
+
+  // The figure counts to its new value, so a change is seen as well as read. With reduced motion it is simply there.
+  function countTo(cents) {
+    cancelAnimationFrame(frame);
+    const from = shown;
+    const put = value => {
+      shown = value;
+      for (const { savings } of headlines) savings.textContent = usd(value);
+    };
+    if (from === cents || calm.matches || document.hidden) return put(cents);
+    put(from);
+    const start = performance.now();
+    const step = now => {
+      const part = Math.min(1, Math.max(0, (now - start) / COUNT_MS));
+      put(part === 1 ? cents : Math.round(from + (cents - from) * (1 - (1 - part) ** 3)));
+      if (part < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }
+
+  // How much the last change was worth, beside the figure for a moment. A run of keystrokes adds up to one amount.
+  function showChange(before, after) {
+    clearTimeout(changeTimer);
+    if (before !== null) changeFrom ??= before;
+    const by = before === null ? 0 : after - changeFrom;
+    const settle = () => {
+      changeFrom = null;
+      for (const { change } of headlines) {
+        change.dataset.on = 'false';
+        if (before === null) change.textContent = '';
+      }
+    };
+    if (!by) return settle();
+    for (const { change } of headlines) {
+      change.textContent = `${by > 0 ? '+' : '-'}${usd(Math.abs(by))}`;
+      change.dataset.way = by > 0 ? 'up' : 'down';
+      change.dataset.on = 'true';
+    }
+    changeTimer = setTimeout(settle, CHANGE_MS);
+  }
+
   // Meter: one bar as wide as the bill, cut into what is fair, what is above the benchmark and what is flagged.
-  const meter = {
-    billed: node('strong'), savings: node('strong'), billedLabel: node('span'), savingsLabel: node('span'),
-    bar: node('div', '', 'meter-bar'), parts: {},
-  };
-  const billedLine = node('p', '', 'meter-billed');
-  const savingsLine = node('p', '', 'meter-savings');
-  billedLine.append(meter.billedLabel, ' ', meter.billed);
-  savingsLine.append(meter.savingsLabel, ' ', meter.savings);
-  const head = node('div', '', 'meter-head');
-  head.append(billedLine, savingsLine);
+  const meter = { bar: node('div', '', 'meter-bar'), strip: node('div', '', 'meter-bar'), parts: {} };
   meter.bar.setAttribute('role', 'img');
   const key = node('ul', '', 'meter-key');
   for (const part of PARTS) {
     const segment = node('span', '', 'meter-part');
+    const slim = node('span', '', 'meter-part');
     const item = node('li');
     const swatch = node('span', '', 'swatch');
     const label = node('span');
     const value = node('strong');
     segment.dataset.part = part;
+    slim.dataset.part = part;
     item.dataset.part = part;
     swatch.setAttribute('aria-hidden', 'true');
     item.append(swatch, label, ' ', value);
     meter.bar.append(segment);
+    meter.strip.append(slim);
     key.append(item);
-    meter.parts[part] = { segment, label, value };
+    meter.parts[part] = { segments: [segment, slim], label, value };
     // Pointing at a slice of the bar lights the bill lines it came from.
     for (const el of [segment, item]) {
       el.addEventListener('pointerenter', () => onTrace(part === 'target' ? [] : target.rows.filter(row => row[part] > 0).map(row => row.id)));
       el.addEventListener('pointerleave', () => onTrace([]));
     }
   }
-  $('meter').prepend(head, meter.bar, key);
+  $('meter').prepend(headlines[0].line, meter.bar, key);
+  $('money-strip').append(headlines[1].line, meter.strip);
+  new IntersectionObserver(entries => {
+    const { isIntersecting, boundingClientRect: box } = entries.at(-1);
+    const past = !isIntersecting && box.height > 0 && box.bottom <= 0;
+    $('money-strip').dataset.on = String(past);
+    document.documentElement.dataset.strip = String(past);
+  }).observe(headlines[0].line);
 
   // Simulator: the same split as ledger rows, each bar starting where the last one ended.
   const ledger = node('dl', '', 'fair-ledger');
@@ -103,6 +167,7 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
     button.addEventListener('click', () => {
       percent = value;
       refresh();
+      onTarget();
       onHousehold();
     });
     return button;
@@ -111,16 +176,22 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
 
   function paintMeter() {
     const share = amount => (target.billed ? (amount / target.billed) * 100 : 0);
-    meter.billedLabel.textContent = t('meter.billed');
-    meter.savingsLabel.textContent = t('meter.title');
-    meter.billed.textContent = usd(target.billed);
-    meter.savings.textContent = usd(target.savings);
-    $('meter').dataset.empty = String(target.billed === 0);
-    $('meter').dataset.savings = String(target.savings > 0);
+    const [before, after] = t('meter.of', { billed: '\u0000' }).split('\u0000');
+    for (const { ask, billed } of headlines) {
+      ask.textContent = t('meter.ask');
+      billed.replaceChildren(before, node('strong', usd(target.billed)), after);
+    }
+    countTo(target.savings);
+    for (const id of ['meter', 'money-strip']) {
+      $(id).dataset.empty = String(target.billed === 0);
+      $(id).dataset.savings = String(target.savings > 0);
+    }
     for (const part of PARTS) {
-      const { segment, label, value } = meter.parts[part];
-      segment.style.flexGrow = String(share(target[part]));
-      segment.dataset.zero = String(target[part] === 0);
+      const { segments, label, value } = meter.parts[part];
+      for (const segment of segments) {
+        segment.style.flexGrow = String(share(target[part]));
+        segment.dataset.zero = String(target[part] === 0);
+      }
       label.textContent = partLabel(part);
       value.textContent = usd(target[part]);
     }
@@ -212,7 +283,9 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
   }
 
   function refresh() {
-    target = fairTarget(bill.snapshot, bill.report, percent);
+    const before = target?.savings ?? null;
+    target = fairTarget(bill.snapshot, bill.report, percent, bill.kept);
+    if (before !== target.savings) showChange(before, target.savings);
     paintMeter();
     paintMath();
     paintTier();
@@ -288,10 +361,16 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
   translateControls();
 
   return {
-    update(snapshot, report) {
-      bill = { snapshot, report };
+    // `fresh` means a different bill: the figure counts up from zero, and there is no earlier amount to compare it with.
+    update(snapshot, report, { kept, fresh = false }) {
+      bill = { snapshot, report, kept };
+      if (fresh) {
+        target = null;
+        shown = 0;
+      }
       refresh();
     },
+    target: () => target,
     repaint() {
       translateControls();
       refresh();

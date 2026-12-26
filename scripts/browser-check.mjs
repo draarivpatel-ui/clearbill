@@ -200,7 +200,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     assert.equal(await evaluate('(async () => (await navigator.serviceWorker.ready).scope)()'), route);
 
     await click('#judge-demo-run');
-    assert.equal(await evaluate(`${q('#judge-demo-run')}.textContent`), 'Stop judge demo');
+    assert.equal(await evaluate(`${q('#judge-demo-run')}.textContent`), 'Stop');
     assert.equal(await evaluate(`${q('#judge-demo-run')}.getAttribute('aria-pressed')`), 'true');
     await click('#judge-demo-run');
     await wait(`${q('#judge-demo-run')}.getAttribute('aria-pressed') === 'false'`, 'judge demo early stop');

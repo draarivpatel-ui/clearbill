@@ -34,6 +34,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Room for the money strip, so nothing scrolled or tabbed to lands underneath it. */
+  scroll-padding-top: 64px;
 }
 
 body {
@@ -468,7 +470,7 @@ a:hover {
 /* Case header */
 
 .case-header {
-  margin-bottom: 30px;
+  margin-bottom: 22px;
 }
 
 .case-heading {
@@ -495,8 +497,8 @@ h1 {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 22px;
-  margin-top: 18px;
-  padding: 9px 2px;
+  margin-top: 12px;
+  padding: 7px 2px;
   border-top: 1px solid var(--ink);
   border-bottom: 1px solid var(--border);
   font-size: 13px;
@@ -536,7 +538,7 @@ h1 {
   background: var(--paper);
   border: 1px solid var(--border);
   border-bottom: 0;
-  padding: 22px 26px 30px;
+  padding: 16px 26px 30px;
 }
 
 .receipt::after {
@@ -3020,14 +3022,15 @@ textarea.letter-output {
   }
 }
 
-/* Money meter: the whole bill as one bar, cut into what is fair, what is above the benchmark and what is flagged */
+/* Money: how much of the bill is open to question, then the whole bill as one bar cut into what is fair, what is above
+   the benchmark and what is flagged */
 
 .meter {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0 24px;
   align-items: center;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 
 .meter-head,
@@ -3035,43 +3038,124 @@ textarea.letter-output {
   grid-column: 1 / -1;
 }
 
-.meter-head {
+.meter-head,
+.strip-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 24px;
-  font-size: 14px;
-}
-
-.meter-head p {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 0 16px;
   margin: 0;
 }
 
-.meter-head strong {
-  font-size: 17px;
-  font-weight: 600;
+.meter-savings strong {
+  display: block;
+  color: var(--forest);
+  font-size: 72px;
+  font-weight: 700;
   font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.035em;
 }
 
-.meter-savings {
+[data-savings="true"] .meter-savings strong {
+  color: var(--brick);
+}
+
+.meter-words {
+  display: grid;
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.meter-ask {
+  font-weight: 700;
+}
+
+.meter-billed strong {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-.meter-head .meter-savings strong {
-  font-size: 32px;
-  line-height: 1.2;
+/* What the last change was worth. It sits at the end of the line, so nothing moves when it shows. */
+.meter-change {
+  margin-left: 12px;
+  color: var(--forest);
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms var(--ease-out), visibility 180ms;
+}
+
+.meter-change[data-way="up"] {
+  color: var(--brick);
+}
+
+.meter-change[data-on="true"] {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* The same headline once the first one has scrolled away, so a change far down the bill still shows its money. */
+.money-strip {
+  position: fixed;
+  z-index: 40;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0 28px;
+  min-height: 50px;
+  padding: 4px max(28px, calc((100vw - 1400px) / 2 + 28px)) 8px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--ink);
+  pointer-events: none;
+  visibility: hidden;
+  transform: translateY(-100%);
+  transition: transform 180ms var(--ease-out), visibility 180ms;
+}
+
+.money-strip[data-on="true"] {
+  visibility: visible;
+  transform: none;
+}
+
+.strip-title {
+  overflow: hidden;
+  font: 400 19px/1.2 var(--font-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.strip-head {
+  flex: 1;
+}
+
+.strip-head .meter-savings strong {
+  font-size: 27px;
   letter-spacing: -0.02em;
+}
+
+.strip-head .meter-words {
+  display: block;
+  font-size: 14px;
+}
+
+.money-strip .meter-bar {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 4px;
+  margin: 0;
 }
 
 .meter-bar {
   display: flex;
   gap: 2px;
   height: 22px;
-  margin: 6px 0 4px;
+  margin: 10px 0 4px;
 }
 
 .meter[data-empty="true"] .meter-bar {
@@ -3413,6 +3497,116 @@ select[aria-invalid="true"] {
   font-size: 11.5px;
 }
 
+/* The red pen. A box in the margin says whether to ask about a charge, and a charge being asked about is crossed out
+   above its fair target, in the color of its slice of the bar. */
+[data-pen="flagged"] {
+  --pen: var(--brick);
+}
+
+[data-pen="above"] {
+  --pen: var(--amber-solid);
+}
+
+#ledger {
+  --margin: 34px;
+}
+
+#ledger:lang(es) {
+  --margin: 47px;
+}
+
+.line-lead {
+  display: grid;
+  grid-template-columns: var(--margin) minmax(0, 1fr);
+  align-items: center;
+}
+
+.line-description {
+  grid-column: 2;
+}
+
+.ask {
+  display: grid;
+  align-items: center;
+  height: 44px;
+  margin: -6px 0;
+  cursor: pointer;
+}
+
+.table-wrap .ask input {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  margin: 0;
+  accent-color: var(--pen, var(--ink));
+  cursor: pointer;
+}
+
+.ask-head {
+  display: inline-block;
+  width: var(--margin);
+}
+
+[data-asks="false"] .line-lead {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+[data-asks="false"] .ask-head {
+  display: none;
+}
+
+.charge {
+  padding: 0 2px;
+  background: linear-gradient(var(--pen), var(--pen)) no-repeat 0 56% / 0 2px;
+}
+
+[data-pen="flagged"] .charge,
+[data-pen="above"] .charge {
+  background-size: 100% 2px;
+}
+
+[data-fresh="true"] .charge,
+.pen-now .charge {
+  animation: pen 260ms var(--ease-out) var(--pen-delay, 0ms) backwards;
+}
+
+@keyframes pen {
+  from {
+    background-size: 0 2px;
+  }
+}
+
+[data-pen="flagged"] input[data-field="billed"]:not(:focus),
+[data-pen="above"] input[data-field="billed"]:not(:focus) {
+  text-decoration: line-through 2px var(--pen);
+}
+
+.line-target {
+  display: block;
+  color: var(--forest);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.line-target:empty {
+  display: none;
+}
+
+[data-editable="true"] .line-target {
+  padding-right: 9px;
+}
+
+.finding[data-asked="false"] .finding-body > :is(h3, p, .finding-tag) {
+  color: var(--muted);
+}
+
+.finding .finding-left {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 .ledger-empty {
   margin: 0;
   padding: 26px 8px 30px;
@@ -3515,9 +3709,9 @@ select[aria-invalid="true"] {
   margin-top: 46px;
 }
 
-.fair,
+/* The case header is never under the strip, because the strip only shows once it has scrolled away. */
 #audit-panel {
-  scroll-margin-top: 16px;
+  scroll-margin-top: -48px;
 }
 
 .fair > h2 {
@@ -3956,9 +4150,51 @@ select[aria-invalid="true"] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .meter-head p {
+  .meter-head {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+
+  .meter-head .meter-savings {
     flex: 1 1 100%;
-    justify-content: space-between;
+  }
+
+  .meter-savings strong {
+    font-size: 60px;
+  }
+
+  .meter-words {
+    display: block;
+    font-size: 16px;
+  }
+
+  .money-strip {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .strip-title {
+    display: none;
+  }
+
+  .strip-head {
+    gap: 0 10px;
+  }
+
+  .strip-head .meter-savings strong {
+    font-size: 24px;
+  }
+
+  .strip-head .meter-words {
+    font-size: 12.5px;
+  }
+
+  .meter-change {
+    margin-left: auto;
+  }
+
+  .strip-head .meter-change {
+    font-size: 14px;
   }
 
   .meter-key {
@@ -4085,13 +4321,23 @@ select[aria-invalid="true"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stamp-fresh {
+  .stamp-fresh,
+  [data-fresh="true"] .charge,
+  .pen-now .charge {
     animation: none;
   }
 }
 
+@media (forced-colors: active) {
+  [data-pen="flagged"] .charge,
+  [data-pen="above"] .charge {
+    text-decoration: line-through;
+  }
+}
+
 @media print {
-  .whats-new {
+  .whats-new,
+  .money-strip {
     display: none !important;
   }
 }

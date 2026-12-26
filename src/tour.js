@@ -26,8 +26,8 @@ export const TOUR_STEPS = Object.freeze([
   Object.freeze({
     target: '#meter',
     title: 'Know what to ask for',
-    body: 'The bar splits every billed dollar into a fair target, what sits above your Medicare benchmark, and what a rule flagged. Set the benchmark and the household below the bill.',
-    es: translated('Sepa qué pedir', 'La barra divide cada dólar facturado entre un monto justo, lo que supera su referencia de Medicare y lo que marcó una regla. Ajuste la referencia y el hogar debajo de la factura.'),
+    body: 'The big figure is how much of this bill is open to question. Untick a crossed-out charge to accept it, and the figure, the bar and the letter follow. Set the Medicare benchmark and the household below the bill.',
+    es: translated('Sepa qué pedir', 'La cifra grande es cuánto de esta factura se puede cuestionar. Desmarque un cargo tachado para aceptarlo, y la cifra, la barra y la carta lo siguen. Ajuste la referencia de Medicare y el hogar debajo de la factura.'),
   }),
   Object.freeze({
     target: '[data-view="letter"]',

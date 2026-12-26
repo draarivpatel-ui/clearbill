@@ -108,6 +108,63 @@ test('editing one line moves the fair target by exactly that line', () => {
   assert.equal(after.target, before.target);
 });
 
+test('accepting one charge takes exactly that charge off the total, on every line of every case', () => {
+  let tried = 0;
+  for (const id of ['demo-er', 'demo-imaging', 'demo-clean', 'demo-surprise']) for (const percent of TARGETS) {
+    const snapshot = createCase(id);
+    const report = audit(snapshot);
+    const all = fairTarget(snapshot, report, percent);
+    assert.equal(all.savings, all.rows.reduce((sum, item) => sum + item.asked, 0));
+    for (const line of all.rows) {
+      const result = fairTarget(snapshot, report, percent, new Set([line.id]));
+      assert.equal(result.savings, all.savings - line.asked, `${id} ${percent} ${line.id}`);
+      assert.equal(result.flagged + result.above + result.target, result.billed);
+      const accepted = result.rows.find(item => item.id === line.id);
+      assert.deepEqual([accepted.target, accepted.reason], line.asked ? [line.billed, 'kept'] : [line.target, line.reason]);
+      assert.deepEqual(result.rows.filter(item => item.id !== line.id), all.rows.filter(item => item.id !== line.id), 'no other line moves');
+      tried += line.asked > 0 ? 1 : 0;
+    }
+    const none = fairTarget(snapshot, report, percent, new Set(all.rows.map(item => item.id)));
+    assert.deepEqual(totals(none), [all.billed, 0, 0, all.billed, 0]);
+  }
+  assert(tried > 20, `${tried} questioned lines`);
+});
+
+test('a finding leaves the letter when the reader accepts the charge behind it, worked by hand on the ER visit', () => {
+  const snapshot = createCase('demo-er');
+  const report = audit(snapshot);
+  const ask = (...numbers) => fairTarget(snapshot, report, 200, new Set(numbers.map(number => `line-${number}`)));
+  const kinds = result => result.questions.map(item => item.kind);
+  const every = ['exact-duplicate', 'near-duplicate', 'ptp-pair-review', 'mue-units'];
+  assert.deepEqual(kinds(ask()), every);
+  // The $39.00 glucose test is the whole unbundling question. The $120.00 repeat is the whole duplicate question.
+  assert.deepEqual([ask(4).savings, kinds(ask(4))], [56776 - 3900, ['exact-duplicate', 'near-duplicate', 'mue-units']]);
+  assert.deepEqual([ask(6).savings, kinds(ask(6))], [56776 - 12000, ['near-duplicate', 'ptp-pair-review', 'mue-units']]);
+  assert.deepEqual(kinds(ask(2)), every, 'a price above the benchmark is not a finding');
+  assert.deepEqual(kinds(ask(5, 6)), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'one film is still in question');
+  assert.deepEqual(kinds(ask(5, 6, 7)), ['ptp-pair-review']);
+  for (const percent of TARGETS) assert.deepEqual(kinds(fairTarget(snapshot, report, percent, new Set(['line-6']))), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'the benchmark never changes what is asked');
+  const letter = buildLetter(snapshot, report, null, ask(4, 6).questions);
+  assert.match(letter, /\n1\. Similar same-day charges[\s\S]*\n2\. Units above the reference/);
+  assert.doesNotMatch(letter, /unbundling|Repeated charge|82947|\n3\. /);
+  assert.equal(buildLetter(snapshot, report, null, ask().questions), buildLetter(snapshot, report), 'with every line ticked the letter is the one it always was');
+  const silent = buildLetter(snapshot, report, null, ask(4, 5, 6, 7).questions);
+  assert.match(silent, /I have no question about a specific charge\. Please confirm the itemized bill matches\n/);
+  assert.doesNotMatch(silent, /No line was flagged/, 'the audit did flag lines, so the letter does not say otherwise');
+  const request = assistanceBlock({ tier: charityTier({ size: 3, income: 4_000_000 }), target: ask(4) });
+  assert.match(request, /L4 \/ 82947 \/ billed \$39\.00 \/ target \$39\.00 \(kept as billed\)/);
+  assert.match(request, /Estimated disputable savings \$528\.76\./);
+});
+
+test('a total that does not add up is always worth asking about', () => {
+  const snapshot = createCase('demo-er');
+  const edited = { ...snapshot, lines: snapshot.lines.map(line => (line.id === 'line-1' ? { ...line, billed: 150000 } : line)) };
+  const report = audit(edited);
+  assert(report.findings.some(item => item.kind === 'math-line-total'));
+  const { questions } = fairTarget(edited, report, 200, new Set(edited.lines.map(line => line.id)));
+  assert.deepEqual(questions.map(item => item.kind), ['math-line-total']);
+});
+
 test('only 150, 200 and 250 percent are offered', () => {
   const snapshot = createCase('demo-er');
   for (const percent of [0, 100, 199, 201, 300, '200', NaN]) assert.throws(() => fairTarget(snapshot, audit(snapshot), percent), RangeError);

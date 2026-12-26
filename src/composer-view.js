@@ -7,7 +7,7 @@ import { createCase } from './fixtures.js';
 import { codeName, findingText } from './i18n.js';
 import {
   BILLERS, CLASSIC_ERRORS, CODE_GUIDE, ComposerError, NETWORKS, SETTINGS, addLine, blankBill, cloneBill, codeRate, duplicateLine,
-  findingFor, lineIdFor, plantError, removeLine, searchCodes, toSnapshot, updateLine, withLocality,
+  findingFor, keptIds, lineIdFor, plantError, removeLine, searchCodes, toSnapshot, updateLine, withLocality,
 } from './composer.js';
 
 const UNDO_STEPS = 60;
@@ -89,7 +89,7 @@ export function mountComposer({ $, node, option, t, say, language, flags, show, 
   }
 
   // Every change lands here. `tag` folds a run of keystrokes in one field into a single undo step.
-  function commit(next, { tag = null, typing = false } = {}) {
+  function commit(next, { tag = null, typing = false, fresh = false } = {}) {
     if (started && (!tag || undo.at(-1)?.tag !== tag)) {
       undo.push({ draft, tag });
       if (undo.length > UNDO_STEPS) undo.shift();
@@ -97,7 +97,7 @@ export function mountComposer({ $, node, option, t, say, language, flags, show, 
     draft = next;
     started = true;
     if (openKey !== null && !draft.lines.some(line => line.key === openKey)) openKey = null;
-    report = show(toSnapshot(draft), { typing });
+    report = show(toSnapshot(draft), { typing, fresh });
     $('composer-undo').disabled = undo.length === 0;
     paintCaught();
     paintRate();
@@ -288,7 +288,7 @@ export function mountComposer({ $, node, option, t, say, language, flags, show, 
   });
   $('composer-blank').addEventListener('click', () => {
     planted = null;
-    commit(blankBill(draft.locality));
+    commit(blankBill(draft.locality), { fresh: true });
     clearStatus();
     matchBill();
     notice('status.blank');
@@ -454,21 +454,27 @@ export function mountComposer({ $, node, option, t, say, language, flags, show, 
     get started() { return started; },
     lineAt: index => draft.lines[index],
     isOpen: key => openKey === key,
+    kept: () => keptIds(draft),
+    // A tick box on the bill. Accepting a charge is a change like any other, so Undo takes it back.
+    accept(id, kept) {
+      const { key } = draft.lines.find((_, i) => `line-${i + 1}` === id);
+      commit(updateLine(draft, key, { kept }), { typing: true });
+    },
     rowInputs, rowActions, rowEditor,
-    copy(snapshot, name) {
+    copy(snapshot, kept, name) {
       openKey = null;
       planted = null;
-      commit(cloneBill(snapshot));
+      commit(cloneBill(snapshot, kept), { fresh: true });
       clearStatus();
       matchBill();
       notice('status.cloned', () => ({ name: name() }));
     },
     open(locality) {
       if (!started) {
-        commit(blankBill(locality));
+        commit(blankBill(locality), { fresh: true });
         notice('status.blank');
       } else {
-        report = show(toSnapshot(draft));
+        report = show(toSnapshot(draft), { fresh: true });
       }
     },
     // The first-screen button: a fresh copy of the clean bill with one classic error in it, a different one each time.
@@ -477,7 +483,7 @@ export function mountComposer({ $, node, option, t, say, language, flags, show, 
       planted = null;
       const kinds = Object.keys(CLASSIC_ERRORS);
       // Two steps, so Undo takes the error back off and leaves the clean bill.
-      commit(cloneBill(createCase('demo-clean')));
+      commit(cloneBill(createCase('demo-clean')), { fresh: true });
       matchBill();
       return plant(kinds[nextPlant++ % kinds.length]);
     },

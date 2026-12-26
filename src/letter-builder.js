@@ -52,7 +52,7 @@ const TIER_REQUEST = Object.freeze({
 });
 const TARGET_REASON = Object.freeze({
   duplicate: 'repeated charge', unbundled: 'already in its paired code', units: 'units above the reference',
-  estimate: 'above the written estimate', network: 'out-of-network, repriced to the benchmark',
+  estimate: 'above the written estimate', network: 'out-of-network, repriced to the benchmark', kept: 'kept as billed',
 });
 
 function targetReason(row, percent) {
@@ -102,7 +102,8 @@ export function swapAssistance(text, previous, next) {
   return at < 0 ? `${text.trimEnd()}\n\n${next}` : text.slice(0, at) + next + text.slice(at);
 }
 
-export function buildLetter(snapshot, report, assistance = null) {
+// `questions` are the findings the reader still wants to raise. The letter never asks about a charge they accepted.
+export function buildLetter(snapshot, report, assistance = null, questions = report.findings) {
   const lines = [
     '[Your name]',
     '[Your mailing address]',
@@ -121,9 +122,9 @@ export function buildLetter(snapshot, report, assistance = null) {
     '   biller and charge for this visit, along with the explanation of benefits.',
     '',
   ];
-  if (report.findings.length) {
+  if (questions.length) {
     lines.push('Questions about specific charges flagged on this bill:');
-    report.findings.forEach((item, index) => {
+    questions.forEach((item, index) => {
       const ids = item.lineIds.map(lineLabel).join(', ');
       const request = FINDING_REQUEST[item.kind] || 'Please review this charge and provide supporting documentation.';
       lines.push(`${index + 1}. ${item.title}${ids ? ` (lines ${ids})` : ''}: ${request}`);
@@ -134,6 +135,12 @@ export function buildLetter(snapshot, report, assistance = null) {
       }
     });
     lines.push('');
+  } else if (report.findings.length) {
+    lines.push(
+      'I have no question about a specific charge. Please confirm the itemized bill matches',
+      'my visit records and send written confirmation of the balance.',
+      '',
+    );
   } else {
     lines.push(
       'No line was flagged by the fictional audit screens. Please confirm the itemized',

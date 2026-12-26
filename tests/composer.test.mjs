@@ -12,7 +12,7 @@ import { COPY, worksheetTopics } from '../src/worksheet.js';
 import { DEFAULT_TARGET, TARGETS, fairTarget } from '../src/fair-target.js';
 import {
   BILLERS, CLASSIC_ERRORS, CODE_GUIDE, ComposerError, NETWORKS, SETTINGS, addLine, blankBill, cloneBill, codeRate, duplicateLine,
-  findingFor, lineIdFor, plantError, removeLine, searchCodes, settle, toSnapshot, updateLine, withLocality,
+  findingFor, keptIds, lineIdFor, plantError, removeLine, searchCodes, settle, toSnapshot, updateLine, withLocality,
 } from '../src/composer.js';
 
 const PRESETS = Object.keys(CASES);
@@ -198,10 +198,24 @@ test('money typed by hand may carry a dollar sign and commas, and nothing else',
 });
 
 test('a draft line cannot smuggle in a key, a covered flag or free text', () => {
-  const draft = addLine(blankWith({ code: '99213' }), { code: '36415', key: 1, covered: true });
-  assert.deepEqual(draft.lines.map(line => [line.key, line.covered]), [[1, false], [2, false]]);
-  assert.deepEqual(Object.keys(draft.lines[0]).sort(), ['billed', 'biller', 'code', 'covered', 'day', 'evidence', 'key', 'modifiers', 'network', 'setting', 'units']);
+  const draft = addLine(blankWith({ code: '99213' }), { code: '36415', key: 1, covered: true, kept: true });
+  assert.deepEqual(draft.lines.map(line => [line.key, line.covered, line.kept]), [[1, false, false], [2, false, false]]);
+  assert.deepEqual(Object.keys(draft.lines[0]).sort(), ['billed', 'biller', 'code', 'covered', 'day', 'evidence', 'kept', 'key', 'modifiers', 'network', 'setting', 'units']);
+  fails(() => updateLine(draft, 1, { kept: 'yes' }), 'kept');
   fails(() => addLine(draft, { code: '36415', note: 'anything' }), 'field');
+});
+
+test('an accepted charge follows its line, never its copy, and never reaches the audit', () => {
+  const start = cloneBill(createCase('demo-er'), new Set(['line-4', 'line-6']));
+  assert.deepEqual([...keptIds(start)], ['line-4', 'line-6'], 'a copy keeps what was unticked on the original');
+  assert.deepEqual([...keptIds(cloneBill(createCase('demo-er')))], []);
+  assert.deepEqual(toSnapshot(start), toSnapshot(cloneBill(createCase('demo-er'))), 'the audit and every export see the same bill');
+  const [first, , , glucose] = start.lines;
+  assert.deepEqual([...keptIds(removeLine(start, first.key))], ['line-3', 'line-5'], 'renumbered with the bill');
+  assert.deepEqual([...keptIds(duplicateLine(start, glucose.key))], ['line-4', 'line-7'], 'the new copy is open to question');
+  assert.deepEqual([...keptIds(updateLine(start, glucose.key, { billed: 100 }))], ['line-4', 'line-6'], 'a new price is still accepted');
+  assert.deepEqual([...keptIds(updateLine(start, glucose.key, { code: '85025' }))], ['line-6'], 'a different service is a new question');
+  assert.deepEqual([...keptIds(updateLine(start, glucose.key, { kept: false }))], ['line-6']);
 });
 
 test('a full bill refuses another line and another planted error', () => {
@@ -322,7 +336,7 @@ test('4,000 random edits never break the audit, the balances, the fair target or
     for (let step = 0; step < 50; step++) {
       edits++;
       const line = draft.lines.length ? pick(draft.lines) : null;
-      const change = next(8);
+      const change = next(9);
       try {
         if (change === 0 || !line) draft = addLine(draft, { code: pick(CODE_ORDER), day: pick(SERVICE_DATES), network: pick(NETWORKS), biller: pick(Object.keys(BILLERS)), twice: next(4) === 0 });
         else if (change === 1) draft = updateLine(draft, line.key, { units: next(12), billed: next(500_000) });
@@ -330,6 +344,7 @@ test('4,000 random edits never break the audit, the balances, the fair target or
         else if (change === 3) draft = updateLine(draft, line.key, { network: pick(NETWORKS), biller: pick(Object.keys(BILLERS)), setting: pick(SETTINGS) });
         else if (change === 4) draft = updateLine(draft, line.key, { modifiers: next(2) ? [pick(['26', 'TC', '59', 'XS', '91'])] : [], evidence: pick(['none', 'site', 'encounter', 'repeat-lab']) });
         else if (change === 5) draft = removeLine(draft, line.key);
+        else if (change === 8) draft = updateLine(draft, line.key, { kept: !line.kept });
         else if (change === 6) draft = plantError(draft, pick(Object.keys(CLASSIC_ERRORS))).draft;
         else draft = withLocality(duplicateLine(draft, line.key), pick(Object.keys(LOCALITIES)));
       } catch (error) {
@@ -340,8 +355,12 @@ test('4,000 random edits never break the audit, the balances, the fair target or
       const report = audit(snapshot);
       assert(report.balances.every(row => row.matches), JSON.stringify(report.balances));
       for (const value of Object.values(snapshot.totals)) assert(value >= 0);
+      const kept = keptIds(draft);
       for (const percent of TARGETS) {
-        const target = fairTarget(snapshot, report, percent);
+        const target = fairTarget(snapshot, report, percent, kept);
+        const all = fairTarget(snapshot, report, percent);
+        assert.equal(target.savings, all.savings - all.rows.reduce((sum, row) => sum + (kept.has(row.id) ? row.asked : 0), 0));
+        assert(target.questions.every(item => report.findings.includes(item)) && all.questions.length === report.findings.length);
         assert.equal(target.flagged + target.above + target.target, target.billed);
         assert(target.patientSavings >= 0 && target.patientSavings <= target.patient);
         for (const row of target.rows) {
@@ -352,7 +371,7 @@ test('4,000 random edits never break the audit, the balances, the fair target or
       if (step % 10) continue;
       const { recoverable } = analyzeBill(snapshot);
       assert(recoverable.lowCents >= 0 && recoverable.highCents <= snapshot.totals.billed, JSON.stringify(recoverable));
-      const documents = [buildLetter(snapshot, report), summaryMarkdown(snapshot, report), makeCsv(snapshot), COPY.es.cases[snapshot.id], ...worksheetTopics(report).map(topic => COPY.es.checks[topic])];
+      const documents = [buildLetter(snapshot, report), buildLetter(snapshot, report, null, fairTarget(snapshot, report, 200, kept).questions), summaryMarkdown(snapshot, report), makeCsv(snapshot), COPY.es.cases[snapshot.id], ...worksheetTopics(report).map(topic => COPY.es.checks[topic])];
       for (const document of documents) assert.doesNotMatch(document, /undefined|NaN|\[object/);
     }
   }

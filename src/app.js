@@ -17,6 +17,8 @@ const all = selector => [...document.querySelectorAll(selector)];
 const state = {
   view: 'audit', language: 'en', sheetLanguage: 'en', snapshot: createCase('demo-er'), report: null, fragment: null,
   build: 0, letterBuild: -1, letterBlock: '', assistance: false, judged: false,
+  // Lines of the current case the reader accepts as billed. A practice bill keeps its own, so Undo covers them.
+  kept: new Set(),
 };
 const lab = { api: null, decode: null };
 const reasoning = { api: null };
@@ -27,6 +29,7 @@ const insuredFields = ['billed', 'adjustment', 'allowed', 'insurer', 'deductible
 
 const t = (key, values) => translate(state.language, key, values);
 const flags = count => t(count === 1 ? 'flag.one' : 'flag.other');
+const keptLines = () => (isCustomId(state.snapshot.id) ? composer.kept() : state.kept);
 
 // A line on screen remembers what it says, so switching language can say it again.
 const spoken = new WeakMap();
@@ -164,9 +167,10 @@ function showView(view, focus = true) {
 
 function selectCase(id, locality, follow = true) {
   state.snapshot = createCase(id, locality);
+  state.kept = new Set();
   updateEditLines();
   hush($('edit-status'));
-  render();
+  render({ fresh: true });
   syncReference();
   if (follow) showView('audit');
 }
@@ -181,22 +185,23 @@ function syncReference() {
   $('ref-component').value = lines[index].modifiers.find(modifier => modifier === '26' || modifier === 'TC') || 'base';
 }
 
-function render({ typing = false } = {}) {
+function render({ typing = false, fresh = false } = {}) {
   state.build++;
   state.report = audit(state.snapshot);
   $('share-output').hidden = true;
   $('share-link').value = '';
   $('share-key').value = '';
   hush($('export-status'));
-  paint({ typing });
-  fair.update(state.snapshot, state.report);
+  fair.update(state.snapshot, state.report, { kept: keptLines(), fresh });
+  paint({ typing, fresh });
   if (state.view === 'worksheet') renderWorksheet();
   if (state.view === 'reference') renderReference();
   if (state.view === 'letter') renderLetter();
 }
 
-// Put the current bill and report on screen. `typing` keeps the ledger inputs in place while one is being edited.
-function paint({ typing = false } = {}) {
+// Put the current bill and report on screen. `typing` keeps the ledger controls in place while one is being used, and
+// `fresh` runs the red pen down a bill that was just opened.
+function paint({ typing = false, fresh = false } = {}) {
   const { snapshot, language } = state;
   const custom = isCustomId(snapshot.id);
   const days = serviceDays(snapshot);
@@ -205,6 +210,7 @@ function paint({ typing = false } = {}) {
   $('practice-open').setAttribute('aria-pressed', String(custom));
   $('practice-open').querySelector('.case-detail').textContent = t(composer.started ? 'rail.practiceOpen' : 'rail.practiceNew');
   $('case-title').textContent = custom ? t('rail.practice') : caseText(snapshot.id, language).name;
+  $('strip-title').textContent = $('case-title').textContent;
   $('case-meta').replaceChildren(...[...caseMeta(snapshot.id, caseInfo(snapshot), language), localityName(snapshot.locality, language)].map(value => node('span', value)));
   $('bill-id').textContent = `${custom ? t('rail.practice') : snapshot.id} / ${days.join(', ') || t('bill.nodate')}`;
   for (const id of ['composer', 'composer-form', 'composer-undo', 'composer-blank']) $(id).hidden = !custom;
@@ -212,7 +218,7 @@ function paint({ typing = false } = {}) {
   $('edit-details').hidden = custom;
   $('audit-panel').dataset.practice = String(custom);
   if (typing) patchLedger();
-  else renderLedger();
+  else renderLedger(fresh);
   renderTotals(snapshot);
   renderFindings();
 }
@@ -228,7 +234,31 @@ function referenceNodes(row, ref) {
   return [`${usd(ref.lineCents)} `, times];
 }
 
-function renderLedger() {
+// The red pen. A charge with money in question is crossed out above its fair target, and its box says whether to ask.
+function markLine(row, index) {
+  const { asked, target, flagged, reason } = fair.target().rows[index];
+  const open = asked > 0 && reason !== 'kept';
+  const box = row.querySelector('[data-ask]');
+  const label = t('bill.ask', { amount: usd(asked), number: index + 1 });
+  box.checked = open;
+  box.setAttribute('aria-label', label);
+  box.parentElement.title = label;
+  box.parentElement.hidden = asked === 0;
+  row.dataset.pen = !open ? '' : flagged > 0 ? 'flagged' : 'above';
+  row.querySelector('.line-target').replaceChildren(...(open ? [node('span', `${t('fair.target')} `, 'sr-only'), usd(target)] : []));
+}
+
+function askAbout(id, open) {
+  if (isCustomId(state.snapshot.id)) composer.accept(id, !open);
+  else {
+    if (open) state.kept.delete(id);
+    else state.kept.add(id);
+    render({ typing: true });
+  }
+  announce('meter.now', () => ({ savings: usd(fair.target().savings), billed: usd(fair.target().billed) }));
+}
+
+function renderLedger(fresh = false) {
   const { snapshot, language } = state;
   const custom = isCustomId(snapshot.id);
   if (!snapshot.lines.length) {
@@ -246,8 +276,9 @@ function renderLedger() {
   const headRow = table.createTHead().insertRow();
   headRow.parentElement.setAttribute('role', 'rowgroup');
   headRow.setAttribute('role', 'row');
-  tableFields.forEach(text => {
-    const head = node('th', text);
+  tableFields.forEach((text, i) => {
+    const head = node('th', i ? text : '');
+    if (!i) head.append(node('span', t('bill.askHead'), 'ask-head'), ' ', text);
     head.setAttribute('role', 'columnheader');
     head.scope = 'col';
     headRow.append(head);
@@ -265,11 +296,20 @@ function renderLedger() {
     const desc = node('div', '', 'line-description');
     const detail = [item.id.replace('line-', 'L'), `${item.code}${item.modifiers.length ? `-${item.modifiers.join('-')}` : ''}`, entityName(item.entity, language), ...(manyDays ? [item.day] : [])];
     desc.append(node('strong', codeName(item.code, language)), node('small', detail.join(' / '), 'code'));
-    cell(row, tableFields[0], desc);
+    const lead = node('div', '', 'line-lead');
+    const ask = node('label', '', 'ask');
+    const box = node('input');
+    box.type = 'checkbox';
+    box.dataset.ask = item.id;
+    ask.append(box);
+    lead.append(ask, desc);
+    cell(row, tableFields[0], lead);
     const draftLine = custom && composer.lineAt(i);
     const inputs = draftLine && composer.rowInputs(draftLine, number);
     cell(row, tableFields[1], inputs ? inputs.units : String(item.units), 'money');
-    cell(row, tableFields[2], inputs ? inputs.charge : usd(item.billed), 'money');
+    cell(row, tableFields[2], inputs ? inputs.charge : node('span', usd(item.billed), 'charge'), 'money').append(node('span', '', 'line-target'));
+    markLine(row, i);
+    if (fresh) row.style.setProperty('--pen-delay', `${i * 70}ms`);
     const rate = cell(row, tableFields[3], '', ref.lineCents === null ? 'money rate-unavailable' : 'money');
     rate.dataset.reference = '';
     rate.append(...referenceNodes(item, ref));
@@ -284,6 +324,8 @@ function renderLedger() {
   });
   const wrapper = node('div', '', 'table-wrap');
   wrapper.dataset.editable = String(custom);
+  wrapper.dataset.asks = String(custom || fair.target().rows.some(item => item.asked > 0));
+  wrapper.dataset.fresh = String(fresh);
   wrapper.append(table);
   $('ledger').replaceChildren(wrapper, node('p', t('bill.note'), 'ledger-note'));
   if (held) $('ledger').querySelector(`[data-key="${held.key}"][data-field="${held.field}"]`)?.focus();
@@ -295,6 +337,7 @@ function patchLedger() {
     const row = $(`bill-${item.id}`);
     row.classList.toggle('line-highlight', flagged.has(item.id));
     row.querySelector('[data-reference]').replaceChildren(...referenceNodes(item, state.report.references[i]));
+    markLine(row, i);
   });
 }
 
@@ -357,6 +400,7 @@ function wireEvidenceLinks() {
 
 function renderFindings() {
   const { findings, reviewCount } = state.report;
+  const { questions } = fair.target();
   $('finding-count').textContent = String(reviewCount);
   $('finding-count').setAttribute('aria-label', t('find.count', { count: reviewCount }));
   $('finding-count').dataset.empty = String(reviewCount === 0);
@@ -392,6 +436,8 @@ function renderFindings() {
     }
     if (item.source) refs.append(link(item.source, t('find.source')));
     if (refs.childElementCount) body.append(refs);
+    li.dataset.asked = String(questions.includes(item));
+    if (!questions.includes(item)) body.append(node('p', t('find.left'), 'finding-left'));
     li.append(mark, body);
     list.append(li);
   });
@@ -421,7 +467,7 @@ function plantOnFreshBill() {
 
 function customize() {
   const source = state.snapshot;
-  composer.copy(source, () => (isCustomId(source.id) ? t('rail.practice') : caseText(source.id, state.language).name));
+  composer.copy(source, keptLines(), () => (isCustomId(source.id) ? t('rail.practice') : caseText(source.id, state.language).name));
   bring('audit-panel', 'case-title');
 }
 
@@ -476,7 +522,7 @@ function renderWorksheet() {
     summary.append(entry);
   }
   const questions = node('ol', '', 'worksheet-list');
-  for (const topic of worksheetTopics(report)) questions.append(node('li', words.checks[topic]));
+  for (const topic of worksheetTopics({ ...report, findings: fair.target().questions })) questions.append(node('li', words.checks[topic]));
   const notes = node('div', '', 'worksheet-note');
   notes.append(node('h2', words.notes), node('p', words.reminders));
   for (let i = 0; i < 3; i++) {
@@ -494,7 +540,7 @@ function renderWorksheet() {
 function renderLetter(force = false) {
   if (!force && state.letterBuild === state.build) return;
   const assistance = state.assistance ? fair.assistance() : null;
-  $('letter-output').value = buildLetter(state.snapshot, state.report, assistance);
+  $('letter-output').value = buildLetter(state.snapshot, state.report, assistance, fair.target().questions);
   state.letterBlock = assistance ? assistanceBlock(assistance) : '';
   state.letterBuild = state.build;
   hush($('letter-status'));
@@ -678,7 +724,7 @@ function renderChoices() {
     select.replaceChildren(...options);
     if (value) select.value = value;
   };
-  keep($('locality'), Object.keys(LOCALITIES).map(key => option(key, localityName(key, state.language))));
+  keep($('locality'), Object.keys(LOCALITIES).map(key => option(key, t('rail.place', { letter: key.slice(-1).toUpperCase() }))));
   keep($('ref-code'), CODE_ORDER.map(code => option(code, `${code} / ${codeName(code, state.language)}`)));
   keep($('edit-modifier'), [option('', t('compose.none')), ...DISTINCT_MODIFIERS.map(mod => option(mod, mod))]);
   keep($('edit-evidence'), EVIDENCE.map(key => option(key, t(`evidence.${key}`))));
@@ -741,18 +787,27 @@ const tryChange = {
 
 function initialize() {
   const tools = { $, node, option, t, language: () => state.language };
-  fair = mountFairTarget({ ...tools, cell, onTrace: linkEvidence, onHousehold: syncAssistance });
+  fair = mountFairTarget({ ...tools, cell, onTrace: linkEvidence, onTarget: patchLedger, onHousehold: syncAssistance });
   composer = mountComposer({
     ...tools, say, flags, showFinding,
-    show(snapshot, { typing = false } = {}) {
+    show(snapshot, { typing = false, fresh = false } = {}) {
       state.snapshot = snapshot;
-      render({ typing });
+      render({ typing, fresh });
       if (!typing) syncReference();
       return state.report;
     },
   });
   whatsNew = mountWhatsNew($('whats-new'), { node, t, opener: $('whats-new-open'), onTry: name => tryChange[name]() });
   $('judge-demo-run').addEventListener('click', runJudgeDemo);
+  $('ledger').addEventListener('change', event => {
+    const { ask } = event.target.dataset;
+    if (!ask) return;
+    askAbout(ask, event.target.checked);
+    // Draw the stroke again at once, on this line only.
+    const row = $(`bill-${ask}`);
+    row.style.removeProperty('--pen-delay');
+    row.classList.add('pen-now');
+  });
   $('hero-plant').addEventListener('click', plantOnFreshBill);
   $('customize-bill').addEventListener('click', customize);
   $('meter-adjust').addEventListener('click', () => bring('fair-target', 'fair-title'));

@@ -53,7 +53,7 @@ export class ComposerError extends RangeError {
 
 const need = (valid, code) => { if (!valid) throw new ComposerError(code); };
 const whole = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-const LINE_KEYS = ['key', 'code', 'day', 'biller', 'network', 'setting', 'units', 'billed', 'modifiers', 'evidence', 'covered'];
+const LINE_KEYS = ['key', 'code', 'day', 'biller', 'network', 'setting', 'units', 'billed', 'modifiers', 'evidence', 'covered', 'kept'];
 
 function checkLine(line) {
   need(Object.keys(line).length === LINE_KEYS.length && LINE_KEYS.every(key => Object.hasOwn(line, key)), 'field');
@@ -68,6 +68,7 @@ function checkLine(line) {
     && line.modifiers.every(modifier => MODIFIERS.includes(modifier))
     && !(line.modifiers.includes('26') && line.modifiers.includes('TC')), 'modifier');
   need(EVIDENCE.includes(line.evidence), 'evidence');
+  need(typeof line.kept === 'boolean', 'kept');
   return line;
 }
 
@@ -97,13 +98,14 @@ export function blankBill(locality = Object.keys(LOCALITIES)[0]) {
   return Object.freeze({ origin: 'blank', locality, source: null, lines: Object.freeze([]), gfe: null, nextKey: 1 });
 }
 
-// Clone whatever bill is on screen, edits included. An untouched clone audits exactly like its source.
-export function cloneBill(snapshot) {
+// Clone whatever bill is on screen, edits and unticked lines included. An untouched clone audits exactly like its source.
+export function cloneBill(snapshot, kept = new Set()) {
   const selfPay = isSelfPay(snapshot);
   const lines = snapshot.lines.map((line, index) => ({
     key: index + 1, code: line.code, day: line.day, biller: billerFor(line.entity),
     network: selfPay ? 'self' : OUT_OF_NETWORK_BILLERS.includes(line.entity) ? 'out' : 'in',
     setting: line.setting, units: line.units, billed: line.billed, modifiers: [...line.modifiers], evidence: line.evidence, covered: true,
+    kept: kept.has(line.id),
   }));
   return commit({
     origin: snapshot.id, locality: snapshot.locality, source: Object.freeze({ ...snapshot.totals }),
@@ -125,7 +127,7 @@ function newLine(draft, { code, ...given }) {
     network: isWhollySelfPay(draft.lines) ? 'self' : 'in',
     setting: biller === 'hospital' ? 'facility' : usual.setting,
     units: 1, billed: usual.sample, modifiers: [], evidence: 'none',
-    ...given, key: draft.nextKey, covered: false,
+    ...given, key: draft.nextKey, covered: false, kept: false,
   };
 }
 
@@ -151,6 +153,7 @@ export function updateLine(draft, key, patch) {
     if (patch.biller === undefined && line.biller !== 'hospital') next.biller = CODE_GUIDE[next.code].biller;
     if (patch.modifiers === undefined) next.modifiers = [];
     if (patch.evidence === undefined) next.evidence = 'none';
+    if (patch.kept === undefined) next.kept = false;
   }
   if (patch.setting === undefined && (next.code !== line.code || next.biller !== line.biller)) {
     next.setting = next.biller === 'hospital' ? 'facility' : CODE_GUIDE[next.code]?.setting ?? line.setting;
@@ -165,7 +168,7 @@ export function removeLine(draft, key) {
 
 export function duplicateLine(draft, key) {
   const index = indexOf(draft, key);
-  const copy = { ...draft.lines[index], key: draft.nextKey, covered: false };
+  const copy = { ...draft.lines[index], key: draft.nextKey, covered: false, kept: false };
   return commit(draft, [...draft.lines.slice(0, index + 1), copy, ...draft.lines.slice(index + 1)], draft.nextKey + 1);
 }
 
@@ -206,6 +209,9 @@ export function toSnapshot(draft) {
 }
 
 export const lineIdFor = (draft, key) => `line-${indexOf(draft, key) + 1}`;
+
+// The lines the reader accepts as billed, by the number each has on the page right now.
+export const keptIds = draft => new Set(draft.lines.flatMap((line, i) => (line.kept ? [`line-${i + 1}`] : [])));
 
 const plain = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const wordsOf = value => plain(value).split(/[^a-z0-9]+/).filter(Boolean);

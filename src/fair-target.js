@@ -11,7 +11,9 @@ export const MAX_HOUSEHOLD = 8;
 const scale = (amount, part, of) => Number((BigInt(amount) * BigInt(part) * 2n + BigInt(of)) / (BigInt(of) * 2n));
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
-export function fairTarget(snapshot, report, percent = DEFAULT_TARGET) {
+// `kept` holds the ids of lines the reader has unticked: charges they accept as billed. The audit does not change, only
+// what is asked for, and each line moves the total by its own amount alone.
+export function fairTarget(snapshot, report, percent = DEFAULT_TARGET, kept = new Set()) {
   if (!TARGETS.includes(percent)) throw new RangeError('Choose 150, 200 or 250 percent of Medicare.');
   const rows = snapshot.lines.map((line, index) => {
     const { unitCents, lineCents, comparisonOnly } = report.references[index];
@@ -24,21 +26,27 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET) {
     };
   });
   const byId = new Map(rows.map(row => [row.id, row]));
-  const reviewed = kinds => report.findings.filter(item => item.level === 'review' && kinds.includes(item.kind)).map(item => item.lineIds.map(id => byId.get(id)));
-  const question = (row, amount, reason, units = row.openUnits) => {
-    if (amount > 0) {
-      row.flagged += amount;
-      row.open -= amount;
-      row.reason ??= reason;
-    }
-    row.openUnits -= units;
-  };
+  // Which lines each finding put money on, so a finding whose money is all accepted can leave the letter.
+  const holders = new Map();
+  const reviewed = kinds => report.findings.filter(item => item.level === 'review' && kinds.includes(item.kind)).map(item => {
+    const scope = item.lineIds.map(id => byId.get(id));
+    const question = (row, amount, reason, units = row.openUnits) => {
+      if (amount > 0) {
+        row.flagged += amount;
+        row.open -= amount;
+        row.reason ??= reason;
+        holders.set(item, [...(holders.get(item) ?? []), row.id]);
+      }
+      row.openUnits -= units;
+    };
+    return { scope, question };
+  });
 
   // A repeated charge keeps its first copy. An unbundled pair keeps its first code.
-  for (const [, ...copies] of reviewed(['exact-duplicate'])) for (const row of copies) question(row, row.open, 'duplicate');
-  for (const pair of reviewed(['ptp-pair-review', 'ptp-no-exception', 'ptp-modifier-unverified'])) question(pair.at(-1), pair.at(-1).open, 'unbundled');
+  for (const { scope: [, ...copies], question } of reviewed(['exact-duplicate'])) for (const row of copies) question(row, row.open, 'duplicate');
+  for (const { scope, question } of reviewed(['ptp-pair-review', 'ptp-no-exception', 'ptp-modifier-unverified'])) question(scope.at(-1), scope.at(-1).open, 'unbundled');
   // Units over the reference come off the last line first, at that line's own price per unit.
-  for (const scope of reviewed(['mue-units'])) {
+  for (const { scope, question } of reviewed(['mue-units'])) {
     let excess = sum(scope, 'openUnits') - CATALOG[scope[0].code].mue[0];
     for (const row of [...scope].reverse()) {
       if (excess <= 0) break;
@@ -48,7 +56,7 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET) {
     }
   }
   // Whatever part of a self-pay estimate gap is not already questioned above.
-  for (const scope of reviewed(['gfe-threshold'])) {
+  for (const { scope, question } of reviewed(['gfe-threshold'])) {
     let gap = report.estimate.gap - sum(scope, 'flagged');
     for (const row of [...scope].reverse()) {
       if (gap <= 0) break;
@@ -58,11 +66,13 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET) {
     }
   }
   const cap = row => (row.rate === null ? row.open : scale(row.rate * row.openUnits, percent, 100));
-  for (const [row] of reviewed(['out-of-network'])) question(row, Math.max(0, row.open - cap(row)), 'network', 0);
+  for (const { scope: [row], question } of reviewed(['out-of-network'])) question(row, Math.max(0, row.open - cap(row)), 'network', 0);
 
   const priced = rows.map(({ open, openUnits, ...row }) => {
     const target = Math.min(open, cap({ ...row, open, openUnits }));
-    return { ...row, above: open - target, target };
+    const asked = row.billed - target;
+    if (asked > 0 && kept.has(row.id)) return { ...row, flagged: 0, above: 0, target: row.billed, asked, reason: 'kept' };
+    return { ...row, above: open - target, target, asked };
   });
   const billed = sum(priced, 'billed');
   const target = sum(priced, 'target');
@@ -74,6 +84,11 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET) {
     patient, patientSavings: billed ? scale(savings, patient, billed) : 0,
     compared: priced.filter(row => row.basis === 'benchmark').length,
     rows: priced,
+    // The findings still worth writing about. One that put no money anywhere goes only when every line it cites is accepted.
+    questions: report.findings.filter(item => {
+      const lines = holders.get(item) ?? item.lineIds;
+      return !lines.length || lines.some(id => !kept.has(id));
+    }),
   };
 }
 

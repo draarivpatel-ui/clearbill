@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -181,6 +181,20 @@ async function runViewport(cdp, app, scratch, width, height) {
   const inView = selector => evaluate(`(() => { const r = ${q(selector)}?.getBoundingClientRect(); return Boolean(r && r.width && r.top >= 0 && r.bottom <= innerHeight); })()`);
   const settled = async (selector, label) => wait(`(() => { const r = ${q(selector)}?.getBoundingClientRect(); return Boolean(r && r.width && r.top >= 0 && r.top < innerHeight); })()`, `${label} on screen`);
 
+  // On screen and not under the money strip, which lets clicks through and so never blocks a press.
+  const uncovered = (selector, label) => wait(`(() => {
+    const strip = ${q('#money-strip')}, r = ${q(selector)}.getBoundingClientRect();
+    return r.height > 0 && r.top >= (strip.dataset.on === 'true' ? strip.getBoundingClientRect().bottom : 0) && r.top < innerHeight;
+  })()`, `${label} in clear view`);
+
+  // The pictures in the README and the patch notes come from a passing run at the size a laptop shows.
+  async function picture(name) {
+    if (width !== 1280) return;
+    await delay(900);
+    const { data } = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+    await writeFile(join(root, 'docs', `${name}.png`), Buffer.from(data, 'base64'));
+  }
+
   async function fit(label) {
     const { scroll, client } = await evaluate('({scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth})');
     assert(scroll <= client && width - client >= 0 && width - client <= 24,
@@ -196,6 +210,8 @@ async function runViewport(cdp, app, scratch, width, height) {
     await cdp.command('Browser.setDownloadBehavior', { behavior: 'allow', browserContextId, downloadPath: downloads });
     await send('Page.navigate', { url: route });
     await wait(`${q('#case-title')}?.textContent && document.readyState === 'complete'`, 'ready ClearBill document');
+    await wait(`${q('.meter-savings strong')}.textContent === '$567.76'`, 'the headline counted up to its amount');
+    await picture('first-screen');
 
     // 1. Scenario switcher: all four fictional bills with their live flag counts.
     const expected = [['demo-er', 'ER visit', '4'], ['demo-imaging', 'Outpatient imaging', '1'],
@@ -331,18 +347,22 @@ async function runViewport(cdp, app, scratch, width, height) {
       assert.equal(await text('#case-title'), 'Practice bill');
       assert.equal(await evaluate(`${q('[data-part=flagged].meter-part')}.dataset.zero`), 'false', 'the meter shows a flagged slice');
       if (index) continue;
+      // The add form has to start on this bill's own date: the pair, unit and repeat rules only compare lines from one day.
+      assert.equal(await value('#composer-day'), '2026-11-03', 'a new line starts on the date of the bill just opened');
+      await wait(`${q('.meter-savings strong')}.textContent === '$2,713.40'`, 'the headline counted up to the planted error');
+      assert.equal(await text('.meter-head .meter-change'), '+$2,713.40');
+      await picture('planted-error');
       assert.deepEqual(await evaluate(`[...document.querySelectorAll('#ledger tr.line-highlight')].map(row => row.id)`), ['bill-line-4', 'bill-line-5']);
       await fit('planted error');
     }
     assert.equal(await inView('#meter .meter-bar'), true, 'the meter is on screen with the stamp');
     await press('#composer-show');
     await wait(`document.activeElement.dataset.kind === 'out-of-network'`, 'focus on the flag');
-    await settled('#findings .finding', 'the flag');
+    await uncovered('#findings .finding', 'the flag');
     await press('#composer-undo');
     assert.equal(await text('#finding-count'), '0', 'Undo takes the planted error back off');
     assert.equal(await evaluate(`Boolean(${q('.stamp')})`), false);
-    // An error added by hand is compared with the lines already there, so a new line has to start on the bill's own date.
-    assert.equal(await value('#composer-day'), '2026-11-03');
+    // An error added by hand, with nothing but a code and a price, is caught against the lines already there.
     await type('#composer-code', '36415');
     await key('Enter');
     await type('#composer-charge', '11');
@@ -354,7 +374,50 @@ async function runViewport(cdp, app, scratch, width, height) {
     await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     mark(`${width}x${height} planted errors: four kinds, one flag each, caught and on screen in under 3 seconds, undone in one press`);
 
-    // 7. Practice bill composer: copy a case, edit it live, add, duplicate, remove, undo.
+    // 7. The red pen: every questioned charge has a box, and unticking one moves the headline, the bar, the letter and the worksheet.
+    await click('[data-case=demo-er]');
+    const money = async () => [await text('.meter-savings strong'), await text('[data-part=flagged].fair-row .money'), await text('[data-part=above].fair-row .money'), await text('[data-part=target].fair-row .money')];
+    const penned = () => evaluate(`Object.fromEntries([...document.querySelectorAll('#ledger tr[data-pen]')].filter(row => row.dataset.pen).map(row => [row.id.slice(-1), row.dataset.pen + ' ' + row.querySelector('.line-target').lastChild.textContent]))`);
+    const boxes = () => evaluate(`[...document.querySelectorAll('#ledger [data-ask]')].filter(box => !box.parentElement.hidden).map(box => box.dataset.ask.slice(-1)).join('')`);
+    assert.equal((await text('.meter-head')).replace(/\s+/g, ' ').trim(), '$567.76 to question of $2,453.00 billed');
+    assert.deepEqual(await penned(), { 2: 'above $246.52', 4: 'flagged $0.00', 5: 'above $20.36', 6: 'flagged $0.00', 7: 'above $20.36' });
+    assert.equal(await boxes(), '24567', 'a charge nobody questions has no box');
+    await evaluate(`${q('[data-ask=line-4]')}.dataset.probe = 'same box'`);
+    await press('[data-ask=line-4]');
+    assert.deepEqual(await money(), ['$528.76', '-$120.00', '-$408.76', '$1,924.24'], 'the $39.00 test alone leaves the total');
+    assert.equal(await evaluate(`document.activeElement.dataset.probe`), 'same box', 'the box keeps its place and its focus');
+    assert.equal((await penned())[4], undefined);
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.meter-change')].map(el => [el.textContent, el.dataset.way, el.dataset.on].join(' '))`), ['-$39.00 down true', '-$39.00 down true']);
+    assert.equal(await text('#finding-count'), '4', 'the audit itself does not change');
+    assert.equal(await evaluate(`[...document.querySelectorAll('.finding[data-asked=false]')].map(el => el.dataset.kind).join()`), 'ptp-pair-review');
+    assert.match(await text('.finding[data-asked=false]'), /Left out of your letter/);
+    await click('[data-view=letter]');
+    assert.doesNotMatch(await value('#letter-output'), /unbundling|82947/, 'an accepted charge is never questioned in the letter');
+    assert.match(await value('#letter-output'), /3\. Units above the reference/);
+    await click('[data-view=worksheet]');
+    assert.doesNotMatch(await text('#worksheet-body'), /already included|bundled/i);
+    await click('[data-view=audit]');
+    await press('[data-ask=line-2]');
+    assert.equal(await text('.meter-savings strong'), '$315.28', '$528.76 less the $213.48 above the benchmark on line 2');
+    // Far down the bill the headline has scrolled away, and the strip carries the same figure.
+    assert.equal(await evaluate(`${q('#money-strip')}.dataset.on`), String(await evaluate(`${q('.meter-head')}.getBoundingClientRect().bottom <= 0`)));
+    await evaluate(`${q('#settlement')}.scrollIntoView({ block: 'end' })`);
+    await wait(`${q('#money-strip')}.dataset.on === 'true' && getComputedStyle(${q('#money-strip')}).visibility === 'visible'`, 'the money strip');
+    assert.match((await text('.strip-head')).replace(/\s+/g, ' '), /^\$315\.28 to question of \$2,453\.00 billed/);
+    await press('#customize-bill');
+    assert.deepEqual([await text('.meter-savings strong'), Object.keys(await penned()).join('')], ['$315.28', '567'], 'a copy keeps what was accepted');
+    await press('[data-ask=line-4]');
+    assert.equal(await text('.meter-savings strong'), '$354.28');
+    await press('#composer-undo');
+    assert.equal(await text('.meter-savings strong'), '$315.28', 'Undo covers a tick');
+    await fit('ticked bill');
+    await click('[data-case=demo-er]');
+    assert.equal(await text('.meter-savings strong'), '$567.76', 'opening the case again starts fresh');
+    await click('[data-case=demo-clean]');
+    assert.deepEqual([await text('.meter-savings strong'), await boxes(), await evaluate(`${q('#meter')}.dataset.savings`)], ['$0.00', '', 'false']);
+    mark(`${width}x${height} red pen: five boxes, exact amounts, letter and worksheet follow, strip on screen, copies and Undo keep it`);
+
+    // 8. Practice bill composer: copy a case, edit it live, add, duplicate, remove, undo.
     await click('[data-case=demo-er]');
     await press('#customize-bill');
     assert.equal(await text('#case-title'), 'Practice bill');
@@ -496,10 +559,10 @@ async function runViewport(cdp, app, scratch, width, height) {
     assert.equal(await rowCount(), 10, 'Undo brings the earlier bill back');
     mark(`${width}x${height} practice bill: replayable bundle, no sealing, worksheet, AI Lab and letter with 0 to 10 lines`);
 
-    // 8. Fair target and charity care on the ER bill, against figures worked out by hand.
+    // 9. Fair target and charity care on the ER bill, against figures worked out by hand.
     await click('[data-case=demo-er]');
     await press('#meter-adjust');
-    await settled('#fair-title', 'the simulator');
+    await uncovered('#fair-title', 'the simulator heading');
     const figure = name => text(`.fair-row[data-part=${name}] .money`);
     for (const [percent, savings, target] of [['150', '$639.57', '$1,813.43'], ['250', '$495.95', '$1,957.05'], ['200', '$567.76', '$1,885.24']]) {
       await press(`#fair-percent [data-percent="${percent}"]`);
@@ -537,13 +600,16 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('#fair-fewer');
     await type('#fair-income', '40000');
     assert.match(await text('.fpl-value'), /^146\.4%/);
+    await key('Tab');
+    await evaluate(`${q('#fair-target')}.scrollIntoView({ block: 'start' }); document.activeElement.blur()`);
+    await picture('fair-target');
     await press('#fair-lines summary');
     assert.equal(await evaluate(`document.querySelectorAll('#fair-lines-table tbody tr').length`), 7);
     assert.match(await text('#fair-lines-table'), /Already in its paired code/);
     await fit('simulator');
     mark(`${width}x${height} fair target at 150, 200 and 250 percent and charity care tiers match hand-worked figures`);
 
-    // 9. The assistance request in the letter: exact numbers in, the reader's own edits untouched.
+    // 10. The assistance request in the letter: exact numbers in, the reader's own edits untouched.
     await press('#fair-include');
     await press('#fair-letter-open');
     const withRequest = await value('#letter-output');
@@ -573,7 +639,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('#fair-percent [data-percent="200"]');
     mark(`${width}x${height} assistance request: exact percent and figures, live updates, reader edits kept`);
 
-    // 10. One switch puts the whole workbench in Spanish without touching the bill or the letter.
+    // 11. One switch puts the whole workbench in Spanish without touching the bill or the letter.
     await press('#hero-plant');
     const amounts = () => evaluate(`[...document.querySelectorAll('#meter strong, #fair-math .money, #ledger input, #settlement dd')].map(el => el.value ?? el.textContent)`);
     const english = await amounts();
@@ -605,13 +671,13 @@ async function runViewport(cdp, app, scratch, width, height) {
     assert.equal(await text('.stamp'), 'Caught');
     mark(`${width}x${height} Spanish switch: five views with no English left over, every amount unchanged`);
 
-    // 11. What's new: it opens, its claims run, and each button goes where it says.
+    // 12. What's new: it opens, its claims run, and each button goes where it says.
     await press('#whats-new-open');
     await wait(`${q('#whats-new')}.open`, 'the dialog');
     assert.equal(await evaluate('document.activeElement.id'), 'whats-new-title');
     assert.equal(await evaluate(`${q('#whats-new')}.scrollWidth <= ${q('#whats-new')}.clientWidth`), true);
     await press('#whats-new-run');
-    assert.match(await text('#whats-new-checks p'), /^7 of 7 checks passed just now/);
+    assert.match(await text('#whats-new-checks p'), /^8 of 8 checks passed just now/);
     await key('Escape');
     await wait(`!${q('#whats-new')}.open`, 'the dialog closed');
     assert.equal(await evaluate('document.activeElement.id'), 'whats-new-open');
@@ -619,7 +685,7 @@ async function runViewport(cdp, app, scratch, width, height) {
       ['network', `${q('#case-title')}.textContent === 'Out-of-network ER & imaging' && document.activeElement.dataset.kind === 'out-of-network'`],
       ['bill', `${q('#case-title')}.textContent === 'Practice bill' && ${q('#finding-count')}.textContent === '3'`],
       ['error', `Boolean(${q('.stamp')})`],
-      ['fair', `document.activeElement.id === 'fair-title'`],
+      ['fair', `document.activeElement.id === 'fair-title' && ${q('#fair-title')}.getBoundingClientRect().top >= ${q('#money-strip')}.getBoundingClientRect().bottom`],
       ['letter', `!${q('#letter-panel')}.hidden && ${q('#letter-output')}.value.includes('poverty guideline')`],
       ['language', `document.documentElement.lang === 'es'`],
     ]) {
@@ -629,7 +695,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     }
     await press('[data-ui-language=en]');
     await fit('after What is new');
-    mark(`${width}x${height} What's new: 7 of 7 live checks pass and all six buttons arrive`);
+    mark(`${width}x${height} What's new: 8 of 8 live checks pass and all six buttons arrive`);
 
     assert.deepEqual(events.console, [], 'Console errors');
     assert.deepEqual(events.page, [], 'Page errors');
@@ -668,6 +734,7 @@ try {
     .catch(error => { throw new Error(`${width}x${height}: ${error.stack || error.message}`); })));
   const failures = runs.filter(run => run.status === 'rejected').map(run => run.reason.message);
   if (failures.length) throw new Error(failures.join('\n\n'));
+  console.log('Saved docs/first-screen.png, docs/planted-error.png and docs/fair-target.png');
   console.log('v2 smoke test passed at 1280x800 and 390x844');
 } catch (error) {
   console.error(error);
