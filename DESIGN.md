@@ -61,6 +61,23 @@ typography:
     fontSize: "27px"
   mobile-display:
     fontSize: "clamp(1.9rem, 8.5vw, 2.6rem)"
+  money-headline:
+    fontSize: "72px"
+    fontWeight: 700
+    lineHeight: 1
+    letterSpacing: "-0.035em"
+  mobile-money-headline:
+    fontSize: "60px"
+  money-panel:
+    fontSize: "32px"
+  money-strip:
+    fontSize: "27px"
+  mobile-money-strip:
+    fontSize: "24px"
+  dialog-title:
+    fontSize: "24px"
+  result-title:
+    fontSize: "17px"
 rounded:
   sm: "3px"
   indicator: "999px"
@@ -104,13 +121,14 @@ The palette is editorial and warm: ink black, ledger tan, a brick red reserved f
 **Key Characteristics:**
 
 - Paper surfaces and ink rules instead of cards; depth is tonal, never decorative.
-- One red pen: brick marks flags, the fiction warning and focus, nothing else.
+- One red pen: brick marks flags, the money they add up to, the fiction warning and focus, nothing else.
+- One number leads: the amount to question is the largest thing on the page, and it answers every tick and every keystroke.
 - Numbers are evidence: tabular numerals everywhere a figure can be checked.
 - The receipt is the hero object; the rest of the page is furniture that stays quiet.
 
 ## Colors
 
-The palette is a small desk set: two paper tones, one ink, one rule color, two working accents with strict jobs.
+The palette is a small desk set: two paper tones, one ink, one rule color, and three working accents with strict jobs.
 
 ### Primary
 
@@ -119,7 +137,8 @@ The palette is a small desk set: two paper tones, one ink, one rule color, two w
 
 ### Secondary
 
-- **Forest** (#296050): links, the clean-bill state, readiness indicators. Anything verified or affirmative.
+- **Forest** (#296050): links, the clean-bill state, readiness indicators, the fair target. Anything verified or affirmative.
+- **Amber** (#b7801f fill, #85560c text): a price above the chosen benchmark, everywhere it shows: the bar, the tick box, the stroke through the charge. Also the sliding-scale tier, the tour outline and open questions in the AI Lab. Amber says "high", never "wrong".
 
 ### Neutral
 
@@ -135,7 +154,8 @@ The palette is a small desk set: two paper tones, one ink, one rule color, two w
 
 ### Named Rules
 
-**The One Red Pen Rule.** Brick appears only where the examiner would mark: flags, warnings, the active line under scrutiny, focus. Never as background, brand color or decoration.
+**The One Red Pen Rule.** Brick appears only where the examiner would mark: flags, warnings, the active line under scrutiny, focus. Never as background, brand color or decoration. The one large use is the money headline, because that figure is what the red pen adds up to. It turns forest the moment there is nothing to question.
+**The Three Places Rule.** Every billed cent is flagged (brick), above the benchmark (amber) or in the fair target (forest). The bar, its key, the ledger strokes and the simulator use the same three colors in the same order, and the words are always beside them.
 **The Two Papers Rule.** Surfaces are Paper or Paper Dim, alternating. No third surface color and no white that is not paper.
 
 ## Typography
@@ -149,7 +169,8 @@ The palette is a small desk set: two paper tones, one ink, one rule color, two w
 ### Hierarchy
 
 - **Display** (400, clamp 2.25rem to 3.25rem, 1.06, -0.015em): case titles and the Medicare reference heading. Largest 52px.
-- **Title** (700, 19-20px, 1.2): document headings: Itemized bill, Audit findings, section heads.
+- **Title** (700, 19-20px, 1.2): document headings: Itemized bill, Audit findings, section heads. 24px in the What's new dialog, 17px for the charity care result.
+- **Money** (700, body face, lining tabular figures): 72px for the amount to question, 27px for the same figure in the strip and for estimated savings, 32px for the poverty guideline percent. On phones 60px and 24px. Never Georgia, whose old-style figures are hard to compare.
 - **Body** (400, 16px, 1.55): findings text, controls, rail notes. Measures stay under about 62ch in prose.
 - **Label** (700, 11.5-13px, 0.12-0.16em tracking, uppercase): rail heading, field labels, table heads, finding tags.
 - **Data** (400, 0.92em mono, tabular): procedure codes; `font-variant-numeric: tabular-nums` on every money, meta and index figure.
@@ -160,17 +181,23 @@ The palette is a small desk set: two paper tones, one ink, one rule color, two w
 
 ## Layout
 
-A horizontal dark masthead (brand left, three workbench destinations right) sits above a slim fiction-warning strip. Below, the desk is an asymmetric grid: a 235px case rail on the left separated by a vertical rule, and a work region holding a full-width case header (Georgia title plus a ruled metadata row) over a two-column audit grid of roughly 8:5, receipt wider than findings.
+A horizontal dark masthead (brand left, the six views and the EN and ES switch right) sits above a slim fiction-warning strip and one row of actions. Below, the desk is an asymmetric grid: a 235px case rail on the left separated by a vertical rule, and a work region holding a full-width case header (Georgia title, a ruled metadata row, then the money headline and its bar) over a two-column audit grid of roughly 8:5, receipt wider than findings. The fair target sits under it as two sheets in the same 8:5 split. A practice bill adds the composer between the header and the grid.
 
-At or below 1080px the rail folds to the top as a compact strip: three equal case cells (the selected one ruled in ink), then the locality select and offline status on one line. At 900px the audit grid stacks so the receipt gets the full measure, the findings follow in two columns, and a jump button brings them into reach before the ledger. At 560px the case cells shorten, the findings return to one column, each ledger row becomes a receipt line (service and code on top, then units, charge and reference side by side under `data-label` pseudo labels) and padding tightens. Printing with `body[data-print="worksheet"]` removes all furniture and leaves the worksheet sheet alone on a Letter page.
+At or below 1080px the rail folds to the top as a compact strip: the four cases two by two (the selected one ruled in ink) with the practice bill across the full width, then the locality select and offline status on one line. A practice bill has wider rows, so its grid also stacks from 1081px to 1220px and from 980px down. At 900px the audit grid stacks so the receipt gets the full measure, the findings follow in two columns, and a jump button brings them into reach before the ledger. At 560px the case cells shorten, the findings return to one column, each ledger row becomes a receipt line (service and code on top, then units, charge and reference side by side under `data-label` pseudo labels) and padding tightens. Printing with `body[data-print="worksheet"]` removes all furniture and leaves the worksheet sheet alone on a Letter page.
+
+Anything the page scrolls to lands 64px below the top edge, clear of the money strip.
+
+## Motion
+
+Motion shows cause and effect, and nothing moves on its own. The headline rolls to its new figure in 520ms while the bar and the simulator re-cut in 480ms. A tick draws or lifts one stroke in 260ms, and opening a case runs the strokes down the bill once. A caught error lands its stamp in 260ms. The change beside the headline shows for 2.6 seconds in space kept for it, so no layout shifts. Under reduced motion every one of these is instant.
 
 ## Elevation & Depth
 
-Flat by default. Depth is paper on oat plus one hairline at a time; the worksheet sheet gets the system's only shadow, a low diffuse lift (`0 2px 6px rgba(36,36,31,.07), 0 12px 26px rgba(36,36,31,.05)`) because it is a page resting on the desk. The receipt signals paper by tone, a single border and a torn lower edge drawn with a conic-gradient mask, not by a shadow.
+Flat by default. Depth is paper on oat plus one hairline at a time; the worksheet and the AI Lab letter get the system's only page shadow, a low diffuse lift (`0 2px 6px rgba(36,36,31,.07), 0 12px 26px rgba(36,36,31,.05)`) because they are pages resting on the desk. The tour card floats above a dimmed page and is the one other surface with a shadow. The receipt signals paper by tone, a single border and a torn lower edge drawn with a conic-gradient mask, not by a shadow.
 
 ### Named Rules
 
-**The Flat-By-Default Rule.** No shadow anywhere except the worksheet sheet. If a surface needs separation, reach for a rule or a tone step first.
+**The Flat-By-Default Rule.** No shadow anywhere except those sheets and the tour card. If a surface needs separation, reach for a rule or a tone step first.
 
 ## Shapes
 
@@ -197,6 +224,9 @@ Corners are nearly square: 3px on buttons, inputs, chips and the segmented contr
 
 - **Masthead:** dark ink bar. Brand is the drawn receipt mark plus a Georgia wordmark. Nav buttons are uppercase small labels, soft oat at rest; the pressed view carries a light brick inset rule. Wraps to a second line under 560px.
 
+- **Language switch.** EN and ES at the end of the masthead, soft oat at rest, the current one underlined in light brick. One press changes every word on the workbench and no figure.
+- **Action row.** One filled button, **Plant a billing error**. Everything beside it is an underlined text button until pointed at.
+
 ### Case rail
 
 - Entries are ledger lines: a tabular Georgia index, a name, a small detail line, separated by hairlines on the rail. Selected lifts to paper with a brick index. On narrow screens they become wrapped chips.
@@ -206,6 +236,31 @@ Corners are nearly square: 3px on buttons, inputs, chips and the segmented contr
 - Paper sheet with a 2px ink rule under its head, small-caps column heads over a single ink rule, hairline row rules, alternating paper-dim rows, right-aligned tabular money, mono codes, a flag-tint highlight for lines under scrutiny, a torn conic-mask bottom edge, and a double-ruled settlement total.
 - **Linked lines.** Pointing at or focusing a finding draws a 1px brick hairline inside each bill line it cites (an inset shadow, so nothing moves); pointing at a bill line does the same in reverse and turns the citing findings' titles brick. This is the examiner's pen tracing evidence, so brick is earned.
 
+### Money headline and strip
+
+- The amount to question, brick at 72px, with "to question of" the billed total beside it. Under it the whole bill is one 22px bar cut into fair target, above the benchmark and flagged, with a key that repeats every figure in words.
+- Once the headline scrolls away, a 50px paper strip fixed to the top carries the same figure, change and bar. It never takes a click. It is hidden in print.
+
+### The red pen
+
+- Every charge with money in question has a 20px tick box in the left margin inside a 44px target, in the color of its reason. The charge is crossed out with a 2px stroke, and the fair target sits under it in forest.
+- Unticking lifts the stroke, and the finding behind it goes muted with a line saying it is left out of the letter. A charge nobody questions has no box, and a clean bill has no box column at all.
+- In forced colors the stroke becomes a real line-through.
+
+### Practice bill composer
+
+- A paper sheet under a 2px ink rule: four planting buttons, the result, then the next blank line of the receipt on paper-dim. Units and charges are edited in place on the ledger. **Edit** opens the other fields under the row on a fixed column grid, so nothing above it moves.
+- **The stamp.** "Caught" in a 2px brick border, uppercase, turned 3 degrees, followed by the name of the flag. It appears only when a planted error has really raised one.
+
+### Fair target and charity care
+
+- Left sheet: the benchmark as a segmented control, then a ledger from billed to fair target. Each row carries the amount and a bar placed where that money sits in the bill, so the bars meet end to end. The fair target closes under the double ink rule.
+- Right sheet: a household stepper, region, income as a field and a slider, the percent of the poverty guideline, and a three-part scale with a pointer. The scale marks 200% and 400% in dollars for that household. The tier is named in words, never by color alone.
+
+### What's new
+
+- A native dialog: before, now and a **Try it** button on every row, then live checks that run in the visitor's own browser. On phones each row becomes a small block with its labels written in.
+
 ### Findings
 
 - A numbered order of evidence under a 2px ink rule: brick Georgia indices, body text, a small-caps brick tag, muted rule references, hairline separators. The clean state is a forest line between two rules.
@@ -213,7 +268,7 @@ Corners are nearly square: 3px on buttons, inputs, chips and the segmented contr
 
 ### AI reasoning lab (scoped to `#reasoning-panel`)
 
-- **Semantic tones.** The lab alone adds two working accents beside brick and forest. Cobalt (#2c4f8a) marks modeled or reference values: the protection outcome code, a typical markup band, the projected patient share. Amber (#85560c text, #b7801f fill) marks open questions: UNKNOWN answers, elevated bands, moderate confidence, review-flag counts. Brick keeps flags and outliers; forest keeps YES answers, removals and verified digests. Each tone has a tint and a line color for pills.
+- **Semantic tones.** The lab alone adds cobalt (#2c4f8a) for modeled or reference values: the protection outcome code, a typical markup band, the projected patient share. Amber here marks open questions: UNKNOWN answers, elevated bands, moderate confidence, review-flag counts. Brick keeps flags and outliers; forest keeps YES answers, removals and verified digests. Each tone has a tint and a line color for pills.
 - **Pills.** 3px corners, tinted paper fill, uppercase 10.5px tracked text. They carry YES, NO and UNKNOWN answers, markup bands, confidence scores and per-stage counts. The sentence they summarize always stays beside them in full.
 - **Summary strip.** One paper sheet under a 2px ink rule, ruled into four cells, each with a 3px tone rule on top. Figures use the body face with lining tabular numerals because Georgia's old-style figures are hard to scan in a row of money.
 - **Trace timeline.** Four numbered Georgia nodes on a hairline rail, each stage a paper sheet with a collapsible evidence list. Benchmark rows carry a markup gauge with a 1x reference tick.
@@ -225,6 +280,7 @@ Corners are nearly square: 3px on buttons, inputs, chips and the segmented contr
 ### Do:
 
 - **Do** set money, meta and index figures with `font-variant-numeric: tabular-nums`.
+- **Do** keep the words "to question" beside the headline figure. It is never called a saving on its own.
 - **Do** separate surfaces with 1px rule-tan lines, and close totals with a 3px double ink rule.
 - **Do** keep brick for flags and focus; keep forest for links and clean or ready states.
 - **Do** keep labels in the uppercase tracked label style; headings stay Georgia.

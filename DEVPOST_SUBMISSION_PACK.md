@@ -1,43 +1,58 @@
-# Devpost submission pack  -  ClearBill v2 (Checkpoint x Lineage: Unfinished Business)
+# Devpost submission pack for ClearBill 2.0
 
-Event: https://checkpoint-x-lineage.devpost.com/  -  submissions close Sun Dec 27, 6:00 AM CST.
-Project: ClearBill  -  a fictional medical-bill literacy workbench (bilingual EN/ES, offline-first, no PHI ever).
+Event: Checkpoint x Lineage, Unfinished Business (https://checkpoint-x-lineage.devpost.com/). Submissions close Sunday, December 27, 6:00 AM CST.
+
+Repo: github.com/draarivpatel-ui/clearbill, branch `main`. Live demo: https://aariv.xyz/clearbill/
+
+## Short pitch
+
+Plant a mistake on a medical bill and watch it get caught. ClearBill shows how much of a bill is worth questioning, line by line, then writes the letter. Every bill is fictional. English and Spanish.
 
 ## Starting point and lineage
 
-- **Starting-point commit (last before kickoff):** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7` - Dec 4, 2026, "feat: add verified social preview card".
-- **Event-week commit lineage:** `2642c04` -> `71066cf` (v2 features) -> `16a49cf` (initial v2 docs) -> `6bce404` (judge audit fixes) -> final polish commit on top of `6bce404` (Dec 25, see `git log`). No commits between Dec 14 and kickoff; no history rewritten.
-- Repo: github.com/draarivpatel-ui/clearbill (branch `main`). Live demo: https://aariv.xyz/clearbill/
+- **Starting commit, the last before kickoff:** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7`, December 4, 2026, "feat: add verified social preview card".
+- **Commits since kickoff, each on top of the last:** `71066cf` and `16a49cf` (December 21), `6bce404` (December 22), `530521d`, `f41910f`, `3a8fd34`, `09088f6`, `e54da3d` and the documentation commit after it (December 25). No commit was rewritten.
 
 ## Written description
 
-**(a) What the project is and who it is for.** ClearBill teaches patients and students to read an itemized medical bill: it audits fully fictional bills against a fixed Medicare reference snapshot (RVU26D relative values, selected NCCI edits, 2026 poverty guidelines), flags lines worth questioning, and produces plain-language worksheets, letters and summary cards a person can take to a billing office. Every scenario is invented; the tool never asks for real health information.
+**(a) What the project is and who it is for.** ClearBill is a place to practice reading an itemized medical bill, for patients, students and anyone who has stared at one. Every bill in it is invented. It checks each line against fixed Medicare references, shows how much money is worth asking about, and turns the questions into a letter. It never asks for real health information and sends nothing.
 
-**(b) Where it was at kickoff and why it stopped.** At the starting commit ClearBill had three fictional scenarios, the audit engine, reference view, bilingual worksheet, exports, sealed share links, offline support, a sensitivity lab and an AI reasoning lab with a basic letter draft  -  but a first-time visitor had no guided path, only one "hard" bill style, and no dedicated editable Letter tab or shareable summary card.
+**(b) Where it was at kickoff and where it stopped.** It could point at odd lines on three bills it already knew, and there it stopped helping. A reader could not build a bill of their own, had to open the AI Lab to see how much money was in question, and found the only letter at the bottom of it. A first visit opened beside an empty proof box.
 
-**(c) What shipped this week.** (1) A fourth, harder scenario - an out-of-network ER & imaging bill with a duplicate facility fee, an unbundled CPT pair and a new surprise out-of-network billing flag with a No Surprises Act reference (plus practitioner MUE coverage for out-of-network lines and self-pay suppression). (2) An editable dispute letter builder reachable from the nav bar or directly from Audit via **Build dispute letter**, turning flagged lines into a sendable, copyable, downloadable and non-clipping printable itemized-bill and billing-review request letter with edit preservation across tab switches and one-click reset. (3) A one-click four-step guided tour (with spotlight stacking-context fix and case/view switching), balanced 2x2 tablet/mobile scenario grid, and deterministic Markdown/JSON audit summary cards. (4) 66 new Node tests since `2642c04` (1,380 total, all passing), four passing headless Chrome suites (74 checks across desktop and mobile sizes, zero console/page errors, zero external requests, zero horizontal overflow), refreshed v2 screenshots and social preview card, and service worker cache `clearbill-2026q4-v15`.
+**(c) What shipped.**
 
-**(d) With another week:** real-bill OCR import with strict local-only PHI handling, more NCCI edit families, and a Spanish-first onboarding path.
+1. **One number that moves.** Every bill opens with the amount to question. The ER visit reads `$567.76` of `$2,453.00`. Each questioned charge is crossed out over a fair target, and unticking one updates the total, the bar, the letter and the worksheet.
+2. **Build any bill.** Start blank or copy a case, find a service by an everyday word, and edit anything. Every rule runs again on every keystroke.
+3. **Plant a billing error.** Four classic mistakes, one press each. A red Caught stamp names the flag it raised.
+4. **Fair target and charity care.** Pick 150%, 200% or 250% of Medicare, set a household and an income, and see the exact percent of the 2026 poverty guideline with an example charity care tier.
+5. **A letter with the numbers in it.** One tick adds the assistance request with every figure. What the reader typed stays when the bill changes.
+6. **Surprise out-of-network bills.** A fourth case and a No Surprises Act check.
+7. **Spanish across the workbench,** not only on the worksheet.
+8. **Three bugs fixed and admitted.** Each has a test that fails without the fix.
+
+**(d) With another week.** A reference for hospital facility fees, more coding pairs, the AI Lab and the letter in Spanish, and a first test with people who handle bills for a living.
 
 ## Patch notes
 
-See `PATCH_NOTES.md` in the repo root (before/after diff from `2642c04`, file list, verification evidence).
+[`PATCH_NOTES.md`](PATCH_NOTES.md). Its dollar figures, percents and button names are recomputed from the app by `tests/patch-notes.test.mjs`.
 
 ## AI disclosure
 
-AI coding assistants were used during the event window: Mistral Vibe (implementation and refactoring), Claude Opus (audit review and judge feedback), and Gemini (documentation drafting and final polish). The solo developer directed all changes and verified them through the automated test suite (1,380 Node tests, all passing) and four headless browser suites (74 checks, all passing). All audit logic remains deterministic local rule and integer math over fictional data - no remote model is called at runtime.
+AI coding assistants wrote this version under one developer's direction. Mistral Vibe built the December 21 features, Claude Opus reviewed them, and Gemini drafted the early documentation and a first polish. Claude Opus 5.6 built the version 2 bill composer, planted errors, savings simulator, live total, Spanish workbench, tests and patch notes. The app calls no model. Every flag is a fixed rule and every figure is whole-cent arithmetic over fictional bills.
 
 ## Team
 
 Solo: Aariv Patel (github.com/draarivpatel-ui).
 
-## Verification evidence (run locally, Dec 25 2026)
+## Verification evidence, run locally on December 25, 2026
 
-- `npm test`: **1,380 tests, 1,380 pass, 0 fail** (node --test, +66 tests since `2642c04`).
-- `node --check` on every JS file in `src/`, `sw.js` and `scripts/`: clean.
-- External runtime URL scan of runtime sources: none (only user-clickable CMS reference links and W3C XML namespace constants).
-- `.nojekyll` present; service worker cache `clearbill-2026q4-v15`; refreshed v2 `docs/desktop.png`, `docs/mobile.png`, `docs/dispute.png`, `docs/reasoning.png`, and `1200x630` `docs/og-preview.png`.
-- `npm run test:browser`: **26/26 checks pass at 1280x800 and 390x844** (0 console errors / 0 page errors / 0 external requests / 0 horizontal overflow).
-- `node scripts/v2-smoke.mjs`: **14/14 checks pass at 1280x800 and 390x844** - four-scenario switcher with live flag counts (4/1/0/3), editable letter builder preview + live edit + tab-switch preservation + reset + download + copy status, letter rebuild on scenario change, guided tour (4 steps, spotlight, finish and Escape focus restore), Markdown and JSON summary-card downloads verified against the live audit, bilingual worksheet for the new scenario, and 0 console errors / 0 page errors / 0 external requests / 0 horizontal overflow at both viewports.
-- `node scripts/lab-check.mjs`: **18/18 checks pass at 1440x900 and 390x844**.
-- `node scripts/ai-lab-audit.mjs`: **16/16 checks pass at 1440x900 and 390x844**.
+| Check | Result |
+| --- | --- |
+| `npm test` | 1,502 tests, 0 failures. The starting commit has 1,314. |
+| `npm run test:browser` | 26 of 26 checks at 1280x800 and 390x844 |
+| `node scripts/v2-smoke.mjs` | 30 of 30 checks at 1280x800 and 390x844 |
+| `node scripts/lab-check.mjs` | 18 of 18 checks at 1440x900 and 390x844 |
+| `node scripts/ai-lab-audit.mjs` | 16 of 16 checks at 1440x900 and 390x844 |
+| Browser total | 90 checks. The starting commit has 60. |
+
+The browser suites also fail on a console error, a page error, a request to another site or horizontal overflow. The service worker cache is `clearbill-2026q4-v16`. The project has no packages to install and loads nothing from another site.

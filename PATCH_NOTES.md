@@ -1,43 +1,142 @@
-# ClearBill v2 patch notes  -  Checkpoint x Lineage "Unfinished Business"
+# ClearBill 2.0 patch notes
 
-**Starting point:** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7` (Dec 4, 2026, "feat: add verified social preview card") - the last commit before the event kickoff.
-**Commit lineage:** `2642c04` -> `71066cf` (Dec 21, v2 features) -> `16a49cf` (Dec 21, initial v2 docs) -> `6bce404` (Dec 22, judge audit fixes) -> final polish commit on top of `6bce404` (Dec 25, see `git log`).
-No history prior to Dec 21 was rewritten or amended; every new commit stacks cleanly on `2642c04`.
+At kickoff ClearBill could point at odd lines on three bills it already knew. Now you can build any bill, watch a mistake get caught, see how much money is open to question, and leave with a letter that asks about it.
 
-## What ClearBill was at the starting point
+| Kickoff, `2642c04` | Version 2 |
+| --- | --- |
+| ![The kickoff build on the ER visit, with a bill, its findings and an empty proof box](docs/kickoff.png) | ![Version 2 on the same ER visit, with the amount to question in large red type and each questioned charge crossed out](docs/first-screen.png) |
 
-A fictional medical-bill audit workbench with three invented bill scenarios (ER visit, outpatient imaging self-pay estimate dispute, clean follow-up control), a deterministic audit engine (duplicate, unbundling, unit-limit, reconciliation and estimate screens against a fixed Medicare RVU26D snapshot), a bilingual EN/ES printable worksheet, CSV/JSON exports with SHA-256 digests, sealed share links, an offline service worker, a sensitivity lab and an AI reasoning lab. 1,314 Node tests passed.
+**See it in ten seconds.** Press **Plant a billing error**. A clean `$210.00` bill gets two colonoscopy codes that Medicare's coding rules normally treat as one. A red **Caught** stamp lands and the page reads `$2,713.40` to question of `$3,340.00` billed.
 
-## What changed in v2 (before → after)
+These notes cover everything added after `2642c04`, the last commit before kickoff. Every dollar figure below is recomputed by a test.
 
-### 1. Second realistic itemized bill scenario → fourth scenario with a scenario switcher
+## New
 
-- **Before:** 3 fictional scenarios.
-- **After:** 4 fictional scenarios. New **Out-of-network ER & imaging** bill (`demo-surprise`, clearly fictional like all others) surfacing three audit flags  -  one new rule and two existing rules applied to the new scenario:
-  - a **duplicate facility fee**  -  two identical level-5 emergency facility charges (99285, $2,400.00 each, same day, same biller), caught by the existing exact-duplicate screen;
-  - an **unbundled CPT code pair**  -  metabolic panel 80053 billed together with its component 82947 (NCCI PTP pair, no distinct-service modifier), caught by the existing PTP screen;
-  - an **out-of-network surprise billing flag**  -  one new deterministic `out-of-network` finding for lines billed by the out-of-network provider entity, citing a CMS No Surprises Act source, plus a matching EN/ES worksheet question and AI-lab confidence/rule/rationale entries.
-- The existing case rail switches between all four scenarios; flag counts are 4 / 1 / 0 / 3.
+### One number, and it moves
 
-### 2. Dispute & itemized-bill request letter builder (new)
+**Before.** The bill marked its odd lines. What they added up to was a range inside the AI Lab.
 
-- **Before:** no dedicated letter view (only a draft inside the AI reasoning lab).
-- **After:** a **Letter** view (`src/letter-builder.js`) plus a direct **Build dispute letter** button beside **Open dispute worksheet** in the Audit panel. The Letter tab generates a sendable plain-language itemized-bill and billing-review request letter deterministically from the flagged line items of the selected bill - every flagged line quoted with code, description, biller and amount - inside an editable textarea with **Copy letter**, **Download letter (.txt)**, **Print letter** (using a dedicated print mirror so multi-paragraph letters never clip) and **Reset to generated** controls, plus a persistent "Educational template, not legal or medical advice" caveat outside the copyable letter body. Manual edits persist across tab switches and rebuild whenever the scenario, locality or a fictional line edit changes (or on Reset).
+**Now.** Every bill opens with the amount that is open to question. Each questioned charge is crossed out above a fair target, in red where a rule flagged it and in amber where it is more than twice the Medicare rate, a limit you can change. Untick a charge you accept, and the number, the bar, the letter and the worksheet all follow. Scroll down a long bill and the number comes with you.
 
-### 3. Guided first-run onboarding companion + shareable audit summary card (new)
+**Try it.** Open **ER visit**. It reads `$567.76` to question of `$2,453.00` billed. Untick line 4, a `$39.00` blood test. The number drops to `$528.76` and the letter stops asking about it.
 
-- **Before:** no guided walkthrough; exports were CSV and audit-bundle JSON only.
-- **After:** **Take the 60-second tour** primary hero CTA starts a four-step guided walkthrough (scenario rail -> audit findings -> letter builder -> exports) that switches to the out-of-network scenario on step 1, opens the Letter tab on step 3, lifts each spotlighted region above the backdrop while keeping the tour card above the spotlight, and supports Back/Next/Skip, keyboard Escape, and focus restore. All v2 toolbar, tour and hero controls use ClearBill's button styling, and tablet/mobile viewports render the four scenarios in a balanced 2x2 grid. New **Summary card (.md)** and **Summary card (.json)** downloads (`src/summary-card.js`) produce a deterministic, shareable audit summary card: scenario, locality, review flags, every finding, bill totals and balance-check results, with the educational disclaimer.
+### Build any bill
 
-### 4. Domain edge-case hardening, verification and packaging
+**Before.** Three fixed bills, and a form that changed one line at a time.
 
-- **Before:** 1,314 Node tests; v1 browser harness and v1 screenshots.
-- **After:** **1,380 Node tests, 100% passing** (66 new tests since `2642c04`: scenario, letter builder, summary card, tour, out-of-network MUE practitioner coverage, and self-pay out-of-network suppression). All four headless Chromium suites pass on Dec 25, 2026 with **74 total checks** (`test:browser`: 26, `v2-smoke.mjs`: 14 including live edit, tab-switch preservation and reset, `lab-check.mjs`: 18, `ai-lab-audit.mjs`: 16) and **0 console errors, 0 page errors, 0 external requests, 0 horizontal overflow** at desktop and mobile viewports. Refreshed v2 screenshots (`docs/desktop.png`, `docs/mobile.png`, `docs/dispute.png`, `docs/reasoning.png`, and `1200x630` `docs/og-preview.png`). All JS files pass `node --check`; no external runtime URLs; `.nojekyll` added for GitHub Pages; service worker cache bumped to `clearbill-2026q4-v15`.
+**Now.** Press **Customize this bill** on any case, or open **Practice bill** to start blank. Add, edit, duplicate and remove lines. Find any of 23 services by code, by name or by everyday words, with the Medicare rate beside it. Mark a line out-of-network or self-pay, move it to another day, and undo any of it. Every rule runs again on every keystroke.
 
-## Files changed (starting point -> v2)
+**Try it.** Open **Practice bill**, type `xray` under **Service**, press Enter, tick **Bill it twice** and press **Add line**. That is one chest film charged two times. ClearBill flags the repeat and reads `$173.60` to question of `$240.00` billed.
 
-New modules, tests and scripts: `src/letter-builder.js`, `src/summary-card.js`, `src/tour.js`, `scripts/v2-smoke.mjs`, `tests/v2-scenario.test.mjs`, `tests/letter-builder.test.mjs`, `tests/summary-card.test.mjs`, `tests/tour.test.mjs`, `.nojekyll`, `PATCH_NOTES.md`, `DEVPOST_SUBMISSION_PACK.md`. Updated workbench, engine, styles, service worker, screenshots and docs: `src/data.js`, `src/fixtures.js`, `src/engine.js`, `src/worksheet.js`, `src/ai-appeal-reasoning.js`, `src/sensitivity-lab.js`, `src/app.js`, `index.html`, `styles.css`, `sw.js`, `scripts/serve.mjs`, `docs/desktop.png`, `docs/mobile.png`, `docs/dispute.png`, `docs/og-preview.png`, `docs/reasoning.png`, `README.md`, `DEVPOST_SUBMISSION.md` and affected test files.
+### Break it on purpose
 
-## AI disclosure
+**Before.** You read about mistakes that were already there.
 
-AI coding assistants were used during the event window: Mistral Vibe (implementation and refactoring), Claude Opus (audit review and judge feedback), and Gemini (documentation drafting and final polish). The solo developer directed all changes and verified them through the automated test suite (1,380 Node tests and 74 headless browser checks, all passing on Dec 25, 2026). All audit logic remains deterministic local rule and integer math over fictional data - no remote model is called at runtime.
+**Now.** Four buttons each put one classic mistake on your bill, and **Undo** takes it back off.
+
+| Press | What lands on the clean `$210.00` bill | What ClearBill says | To question |
+| --- | --- | --- | ---: |
+| **Unbundled pair** | Two colonoscopy codes at `$1,650.00` and `$1,480.00` | Possible unbundling | `$2,713.40` |
+| **Charged twice** | The `$165.00` office visit, again | Repeated charge | `$165.00` |
+| **Too many units** | A chest film billed as 6 units for `$720.00` | Units above the reference | `$597.96` |
+| **Surprise out-of-network** | A `$640.00` CT reading by an outside clinician | Possible surprise out-of-network charge | `$480.34` |
+
+The last column adds what the rule flagged to whatever else sits above twice the Medicare rate.
+
+![A practice bill with an unbundled pair planted on it and stamped Caught, under the new amount to question](docs/planted-error.png)
+
+### Know what is fair, and what help to ask for
+
+**Before.** A poverty guideline calculator sat on the Reference page, and its answer went nowhere.
+
+**Now.** Choose 150%, 200% or 250% of the Medicare clinician rate and the bill splits into what a rule flagged, what sits above your benchmark, and a fair target. The three always add up to the bill, to the cent. Set a household of 1 to 8 and a yearly income to see the exact percent of the 2026 federal poverty guideline and one of three example charity care tiers.
+
+**Try it.** Three people on `$40,000` come out at 146.4%, the full charity care tier. A fourth person makes it 121.2%. Raise the income to `$90,000` and it is 272.7%, the sliding-scale tier.
+
+![The fair target on the ER visit beside a household of three at 146.4% of the 2026 poverty guideline](docs/fair-target.png)
+
+### A letter with the numbers in it
+
+**Before.** A draft at the bottom of the AI Lab.
+
+**Now.** The **Letter** tab turns your questions into a plain request to the billing office that you can edit, copy, print or download. Tick **Include 2026 FPL Financial Assistance request in Dispute Letter** and it adds your exact percent and the fair target for every line. Change the bill or the benchmark afterwards and the letter catches up. What you typed stays.
+
+### Surprise out-of-network bills
+
+**Before.** No rule looked at who was out of network.
+
+**Now.** A fourth case, **Out-of-network ER & imaging**, and a No Surprises Act check that also runs on any bill you build.
+
+### Spanish wherever you work
+
+**Before.** Spanish covered the worksheet and the Sensitivity Lab.
+
+**Now.** **EN** and **ES** at the top switch the whole workbench, down to the error messages, without moving a cent or losing an edit. A browser set to Spanish opens in Spanish.
+
+### Smaller changes
+
+- **Take the 60-second tour** walks through the app in 6 stops.
+- **What's new in v2** opens this list inside the app. Every row has a **Try it** button, and 8 checks run the claims in your own browser.
+- **Summary card (.md)** and **Summary card (.json)** save a short record of the audit.
+- The bill shows how many times the Medicare rate was charged. On the ER visit a `$460.00` doctor's fee is 3.7x.
+- The empty proof box is gone from the first screen, and its button now simply says **Show me**.
+
+## Fixed
+
+- **The AI Lab could question more than a line had charged.** Set the imaging scan to 3 units at `$10.00` and it questioned up to `$223.75`. Now it stops at `$10.00`. This one was there at kickoff.
+- **The Sensitivity Lab printed the word `undefined`** where the name of the fourth case belonged, in both languages. This one arrived with that case on December 21.
+- **The letter threw away what you typed** as soon as a line of the bill changed. Now your words stay and only the figures around them change. This one arrived with the **Letter** tab on December 21.
+
+All three were fixed on December 25, and each has a test that fails without the fix.
+
+## What it still does not do
+
+- **It is for practice.** Every bill in it is invented. Never type a real one into it.
+- **The number is not a promise.** It is measured on billed charges, and what you would save depends on your plan. ClearBill shows your share of it separately, `$69.44` on the ER visit.
+- **It only knows Medicare clinician rates.** Hospital facility fees and lab tests have no rate here, so those charges come down only when a rule flags them.
+- **The 200% and 400% lines are examples.** Each nonprofit hospital writes its own policy.
+- **It is small.** 23 services, 3 service dates and 3 Medicare localities.
+- **It forgets.** A practice bill lives in the open tab and is gone when you close it. Nothing is saved or sent.
+- **Not everything is in Spanish.** The AI Lab, the letter itself and the saved files are in English.
+- **It has been tested in Chrome,** not yet in Safari or Firefox, and not yet by a patient, a hospital or a billing expert.
+
+## Check these notes
+
+`tests/patch-notes.test.mjs` recomputes every dollar figure and every percent on this page with the app's own code, and checks that each button named in bold exists. If the app changes and this page does not, the tests fail.
+
+| Counted by running both versions | Kickoff | Version 2 |
+| --- | ---: | ---: |
+| Node tests passing | 1,314 | 1,502 |
+| Browser checks passing, at laptop and phone sizes | 60 | 90 |
+| Cases | 3 | 4, plus any bill you build |
+| Packages to install, or requests to other sites | 0 | 0 |
+
+```sh
+npm test
+npm run test:browser
+node scripts/v2-smoke.mjs
+node scripts/lab-check.mjs
+node scripts/ai-lab-audit.mjs
+```
+
+## Commits since kickoff
+
+| Commit | Date | What it brought |
+| --- | --- | --- |
+| `71066cf` | Dec 21 | Out-of-network case, letter tab, tour, summary card |
+| `16a49cf` | Dec 21 | First version of these notes |
+| `6bce404` | Dec 22 | Fixes from a first review |
+| `530521d` | Dec 25 | Fixes from a second review, new pictures |
+| `f41910f` | Dec 25 | The rules behind practice bills, the fair target and Spanish, and the first two bug fixes above |
+| `3a8fd34` | Dec 25 | Practice bills, planted errors, the fair target and Spanish on screen |
+| `09088f6` | Dec 25 | The number, the crossed-out charges and the tick boxes |
+| `e54da3d` | Dec 25 | The letter keeps what you typed |
+| The commit that holds this page | Dec 25 | These notes, their tests, and new pictures |
+
+Each one sits on top of the last. No earlier commit was changed.
+
+## How it was made
+
+AI coding assistants wrote this version under one developer's direction. Mistral Vibe built the December 21 features, Claude Opus reviewed them, and Gemini drafted the early documentation and a first polish. Claude Opus 5.6 then built the practice bill, the planted errors, the fair target, the number at the top, the Spanish workbench, their tests and these notes.
+
+The app itself calls no model. Every flag is a fixed rule and every figure is whole-cent arithmetic over invented bills.
