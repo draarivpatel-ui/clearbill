@@ -6,7 +6,7 @@ import { mountComposer } from './composer-view.js';
 import { multipleText, percentText } from './fair-target.js';
 import { mountFairTarget } from './fair-view.js';
 import { UI, caseMeta, caseText, codeName, entityName, findingText, localityName, translate } from './i18n.js';
-import { assistanceBlock, buildLetter, swapAssistance } from './letter-builder.js';
+import { assistanceBlock, carryEdits, joinParts, letterParts, swapPart } from './letter-builder.js';
 import { summaryJson, summaryMarkdown } from './summary-card.js';
 import { mountTour } from './tour.js';
 import { mountWhatsNew } from './whats-new.js';
@@ -16,7 +16,9 @@ const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const state = {
   view: 'audit', language: 'en', sheetLanguage: 'en', snapshot: createCase('demo-er'), report: null, fragment: null,
-  build: 0, letterBuild: -1, letterBlock: '', assistance: false, judged: false,
+  build: 0, assistance: false, judged: false,
+  // The letter as the page last wrote it: for which bill, at which build, and part by part.
+  letter: { id: '', build: -1, parts: {} },
   // Lines of the current case the reader accepts as billed. A practice bill keeps its own, so Undo covers them.
   kept: new Set(),
 };
@@ -537,29 +539,37 @@ function renderWorksheet() {
   for (const button of all('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === language));
 }
 
+// A new bill gets a new letter. When the same bill changes, whatever the reader typed is carried into the updated one.
 function renderLetter(force = false) {
-  if (!force && state.letterBuild === state.build) return;
-  const assistance = state.assistance ? fair.assistance() : null;
-  $('letter-output').value = buildLetter(state.snapshot, state.report, assistance, fair.target().questions);
-  state.letterBlock = assistance ? assistanceBlock(assistance) : '';
-  state.letterBuild = state.build;
-  hush($('letter-status'));
+  const { letter, snapshot, build } = state;
+  if (!force && letter.build === build) return;
+  const output = $('letter-output');
+  const text = output.value;
+  const parts = letterParts(snapshot, state.report, state.assistance ? fair.assistance() : null, fair.target().questions);
+  const edited = !force && letter.id === snapshot.id && text !== joinParts(letter.parts);
+  const next = edited ? carryEdits(text, letter.parts, parts) : { text: joinParts(parts), kept: false };
+  output.value = next.text;
+  state.letter = { id: snapshot.id, build, parts };
+  if (next.kept) say($('letter-status'), 'letter.stale');
+  else if (edited && next.text !== text) say($('letter-status'), 'letter.carried');
+  else hush($('letter-status'));
 }
 
 // The checkbox and the simulator only ever touch the request itself. Everything else in the letter belongs to the reader.
 function syncAssistance() {
   for (const box of all('[data-assistance]')) box.checked = state.assistance;
-  if (state.letterBuild !== state.build) return;
+  if (state.letter.build !== state.build) return;
+  const previous = state.letter.parts.assistance;
   const next = state.assistance ? assistanceBlock(fair.assistance()) : '';
-  if (next === state.letterBlock) return;
-  const text = swapAssistance($('letter-output').value, state.letterBlock, next);
+  if (next === previous) return;
+  const text = swapPart($('letter-output').value, previous, next);
   if (text === null) {
     say($('letter-status'), 'letter.kept');
     return;
   }
-  const status = !next ? 'letter.removed' : state.letterBlock ? 'letter.refreshed' : 'letter.added';
+  const status = !next ? 'letter.removed' : previous ? 'letter.refreshed' : 'letter.added';
   $('letter-output').value = text;
-  state.letterBlock = next;
+  state.letter.parts.assistance = next;
   if (next) revealAssistance();
   say($('letter-status'), status, () => ({ percent: fair.percentLabel() }));
 }
@@ -568,8 +578,9 @@ function syncAssistance() {
 function revealAssistance() {
   const output = $('letter-output');
   const text = output.value;
-  const start = text.indexOf(state.letterBlock);
-  if (state.view !== 'letter' || !state.letterBlock || start < 0) return;
+  const request = state.letter.parts.assistance;
+  const start = text.indexOf(request);
+  if (state.view !== 'letter' || !request || start < 0) return;
   output.value = text.slice(0, start);
   const above = output.scrollHeight;
   output.value = text;

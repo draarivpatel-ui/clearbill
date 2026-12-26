@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audit } from '../src/engine.js';
 import { createCase } from '../src/fixtures.js';
-import { assistanceBlock, buildLetter, swapAssistance } from '../src/letter-builder.js';
+import { assistanceBlock, buildLetter, swapPart } from '../src/letter-builder.js';
 import { MAX_HOUSEHOLD, TARGETS, charityTier, fairTarget, multipleText, percentText } from '../src/fair-target.js';
 import { addLine, blankBill, cloneBill, duplicateLine, toSnapshot, updateLine } from '../src/composer.js';
 
@@ -261,18 +261,18 @@ test('the request can be added, refreshed and removed without touching the reade
   const first = letterFor('demo-er', { size: 3, income: 4000000 });
   const second = letterFor('demo-er', { size: 4, income: 9000000 }, 250);
   const mine = first.plain.replace('Dear Billing Office,', () => 'Dear Billing Office,\n\nThis costs me $1 & $$ every day.');
-  const added = swapAssistance(mine, '', first.block);
+  const added = swapPart(mine, '', first.block);
   assert(added.includes('This costs me $1 & $$ every day.') && added.includes(first.block));
-  assert.equal(swapAssistance(first.plain, '', first.block), first.full);
-  const refreshed = swapAssistance(added, first.block, second.block);
+  assert.equal(swapPart(first.plain, '', first.block), first.full);
+  const refreshed = swapPart(added, first.block, second.block);
   assert(refreshed.includes(second.block) && !refreshed.includes(first.block));
-  assert.equal(swapAssistance(refreshed, second.block, ''), mine);
+  assert.equal(swapPart(refreshed, second.block, ''), mine);
 });
 
 test('a request the reader rewrote is left alone, and a letter with no closing still gets one', () => {
   const { full, block } = letterFor('demo-er', { size: 3, income: 4000000 });
-  assert.equal(swapAssistance(full.replace('My household', 'Our household'), block, ''), null);
-  assert.equal(swapAssistance('A OLD Z', 'OLD', '$& and $$'), 'A $& and $$ Z', 'the new block is literal text');
-  const short = swapAssistance('Please review my bill.\n', '', block);
+  assert.equal(swapPart(full.replace('My household', 'Our household'), block, ''), null);
+  assert.equal(swapPart('A OLD Z', 'OLD', '$& and $$'), 'A $& and $$ Z', 'the new block is literal text');
+  const short = swapPart('Please review my bill.\n', '', block);
   assert.equal(short, `Please review my bill.\n\n${block}`);
 });

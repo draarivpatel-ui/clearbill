@@ -622,6 +622,19 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('#fair-percent [data-percent="250"]');
     await click('[data-view=letter]');
     assert.match(await value('#letter-output'), /Dear Ms\. Example,[\s\S]*Fair target total \$1,957\.05/, 'new figures, same edits');
+    const typed = await value('#letter-output');
+    const tickLine4 = async () => {
+      await click('[data-view=audit]');
+      await press('[data-ask=line-4]');
+      await click('[data-view=letter]');
+      return value('#letter-output');
+    };
+    const accepted = await tickLine4();
+    assert.match(accepted, /Dear Ms\. Example,/, 'unticking a charge keeps what the reader typed');
+    assert.doesNotMatch(accepted, /Possible unbundling/, 'and still drops the question');
+    assert.match(accepted, /billed \$39\.00 \/ target \$39\.00 \(kept as billed\)/);
+    assert.match(await text('#letter-status'), /What you typed is still here/);
+    assert.equal(await tickLine4(), typed, 'ticking it again brings the same letter back');
     await press('#letter-include');
     assert.match(await value('#letter-output'), /Dear Ms\. Example,/);
     assert.doesNotMatch(await value('#letter-output'), /poverty guideline/);
@@ -632,6 +645,10 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('#letter-include');
     assert.match(await value('#letter-output'), /Our household/, 'a request the reader rewrote is never overwritten');
     assert.match(await text('#letter-status'), /You edited the financial assistance request/);
+    const rewritten = await tickLine4();
+    assert(rewritten.includes('Our household') && !rewritten.includes('Possible unbundling'), 'their part stays and the questions follow the bill');
+    assert.match(await text('#letter-status'), /A part you rewrote stays/);
+    await tickLine4();
     await press('#letter-reset');
     assert.doesNotMatch(await value('#letter-output'), /Our household|poverty guideline/);
     await fit('letter with request');

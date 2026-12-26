@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { CASES, CATALOG, LOCALITIES } from '../src/data.js';
 import { calculateReference } from '../src/engine.js';
 import { canonical, sha256 } from '../src/exchange.js';
+import { caseText } from '../src/i18n.js';
 import {
   addDays, BOUNDARY_DAYS, BOUNDARY_GAPS, briefCsv, briefFor, briefJson, briefMarkdown,
   buildBrief, caseSummaries, COPY, DAY_RANGE, decodeLabHash, DEFAULT_LAB_STATE, encodeLabHash,
@@ -405,6 +406,13 @@ test('selfTest ids have EN and ES names', () => {
     assert(COPY.es.tests[item.id], item.id);
   }
 });
+test('the lab names every fictional case, in both languages', () => {
+  for (const language of ['en', 'es']) {
+    for (const id of Object.keys(CASES)) assert.equal(COPY[language].caseNames[id], caseText(id, language).name, `${language} ${id}`);
+    assert.doesNotMatch(briefMarkdown(briefFor({ code: '99284' }), language), /undefined|NaN|\[object/, language);
+  }
+});
+
 test('COPY locales mirror each other', () => {
   for (const key of ['strings', 'settings', 'components', 'regions', 'caseNames', 'states', 'table', 'gfe', 'fpl', 'bands', 'cases', 'chart', 'status', 'md', 'tests']) {
     assert.deepEqual(Object.keys(COPY.es[key]).sort(), Object.keys(COPY.en[key]).sort(), key);

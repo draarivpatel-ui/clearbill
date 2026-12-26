@@ -93,75 +93,84 @@ export function assistanceBlock({ tier, target }) {
 }
 
 const CLOSING = 'Sincerely,';
+const paragraph = (...lines) => `${lines.join('\n')}\n`;
 
-// Add, refresh or remove the request inside a letter the reader may have edited. `previous` is the block now in the
-// letter and `next` the one to put there; an empty string means none. Null means their edits touched the block, so it stays.
-export function swapAssistance(text, previous, next) {
+function questionLines(snapshot, report, questions) {
+  if (!questions.length) {
+    return report.findings.length
+      ? ['I have no question about a specific charge. Please confirm the itemized bill matches',
+        'my visit records and send written confirmation of the balance.', '']
+      : ['No line was flagged by the fictional audit screens. Please confirm the itemized',
+        'bill matches my visit records and send written confirmation of the balance.', ''];
+  }
+  const byId = new Map(snapshot.lines.map(line => [line.id, line]));
+  const lines = ['Questions about specific charges flagged on this bill:'];
+  questions.forEach((item, index) => {
+    const ids = item.lineIds.map(lineLabel).join(', ');
+    const request = FINDING_REQUEST[item.kind] || 'Please review this charge and provide supporting documentation.';
+    lines.push(`${index + 1}. ${item.title}${ids ? ` (lines ${ids})` : ''}: ${request}`);
+    for (const id of item.lineIds) if (byId.has(id)) lines.push(lineRow(byId.get(id)));
+  });
+  return [...lines, ''];
+}
+
+// The letter in the order it reads, one entry for each part that can change on its own when the bill does.
+// `questions` are the findings the reader still wants to raise. The letter never asks about a charge they accepted.
+export function letterParts(snapshot, report, assistance = null, questions = report.findings) {
+  const matched = report.balances.filter(row => row.matches).length;
+  return {
+    address: paragraph('[Your name]', '[Your mailing address]', '[Today\'s date]', '', 'Billing Office'),
+    subject: paragraph(`Re: ${subject(snapshot)} - request for an itemized statement and billing review`),
+    opening: paragraph(
+      '',
+      'Dear Billing Office,',
+      '',
+      'I am reviewing the bill for the visit above. Please treat this letter as a request',
+      'for review and documentation, not as a refusal to pay a correct balance.',
+      '',
+      'Itemized bill request:',
+      '1. Please send a complete itemized statement listing every service, procedure code,',
+      '   biller and charge for this visit, along with the explanation of benefits.',
+      '',
+    ),
+    questions: paragraph(...questionLines(snapshot, report, questions)),
+    totals: paragraph(
+      `Bill totals as shown: billed ${usd(snapshot.totals.billed)}, plan paid ${usd(snapshot.totals.insurer)},`,
+      `patient responsibility ${usd(snapshot.totals.patient)}. ${matched} of ${report.balances.length} balance checks match.`,
+    ),
+    enclosures: paragraph(
+      '',
+      'Please also send:',
+      '- the documentation supporting each questioned line,',
+      '- a corrected itemized statement if any total does not reconcile,',
+      '- the written financial assistance policy, eligibility criteria and application.',
+      '',
+    ),
+    assistance: assistance ? assistanceBlock(assistance) : '',
+    closing: paragraph(CLOSING, '[Your name]', '[Account number]'),
+  };
+}
+
+export const joinParts = parts => Object.values(parts).join('');
+export const buildLetter = (...from) => joinParts(letterParts(...from));
+
+// Add, refresh or remove one part inside a letter the reader may have edited. `previous` is the part as the page wrote it
+// and `next` the one to put there; an empty string means none. Null means their edits touched that part, so it stays.
+export function swapPart(text, previous, next) {
   if (previous) return text.includes(previous) ? text.replace(previous, () => next) : null;
   const at = text.lastIndexOf(CLOSING);
   return at < 0 ? `${text.trimEnd()}\n\n${next}` : text.slice(0, at) + next + text.slice(at);
 }
 
-// `questions` are the findings the reader still wants to raise. The letter never asks about a charge they accepted.
-export function buildLetter(snapshot, report, assistance = null, questions = report.findings) {
-  const lines = [
-    '[Your name]',
-    '[Your mailing address]',
-    '[Today\'s date]',
-    '',
-    'Billing Office',
-    `Re: ${subject(snapshot)} - request for an itemized statement and billing review`,
-    '',
-    'Dear Billing Office,',
-    '',
-    'I am reviewing the bill for the visit above. Please treat this letter as a request',
-    'for review and documentation, not as a refusal to pay a correct balance.',
-    '',
-    'Itemized bill request:',
-    '1. Please send a complete itemized statement listing every service, procedure code,',
-    '   biller and charge for this visit, along with the explanation of benefits.',
-    '',
-  ];
-  if (questions.length) {
-    lines.push('Questions about specific charges flagged on this bill:');
-    questions.forEach((item, index) => {
-      const ids = item.lineIds.map(lineLabel).join(', ');
-      const request = FINDING_REQUEST[item.kind] || 'Please review this charge and provide supporting documentation.';
-      lines.push(`${index + 1}. ${item.title}${ids ? ` (lines ${ids})` : ''}: ${request}`);
-      const byId = new Map(snapshot.lines.map(line => [line.id, line]));
-      for (const id of item.lineIds) {
-        const line = byId.get(id);
-        if (line) lines.push(lineRow(line));
-      }
-    });
-    lines.push('');
-  } else if (report.findings.length) {
-    lines.push(
-      'I have no question about a specific charge. Please confirm the itemized bill matches',
-      'my visit records and send written confirmation of the balance.',
-      '',
-    );
-  } else {
-    lines.push(
-      'No line was flagged by the fictional audit screens. Please confirm the itemized',
-      'bill matches my visit records and send written confirmation of the balance.',
-      '',
-    );
+// The bill changed after the reader typed in the letter. Every part they left alone catches up and the rest stays theirs;
+// `kept` says that a part they rewrote is now behind the bill.
+export function carryEdits(text, before, after) {
+  let kept = false;
+  for (const name of Object.keys(after)) {
+    if (before[name] === after[name]) continue;
+    const next = swapPart(text, before[name], after[name]);
+    if (next === null) kept = true;
+    else text = next;
   }
-  const matched = report.balances.filter(row => row.matches).length;
-  lines.push(
-    `Bill totals as shown: billed ${usd(snapshot.totals.billed)}, plan paid ${usd(snapshot.totals.insurer)},`,
-    `patient responsibility ${usd(snapshot.totals.patient)}. ${matched} of ${report.balances.length} balance checks match.`,
-    '',
-    'Please also send:',
-    '- the documentation supporting each questioned line,',
-    '- a corrected itemized statement if any total does not reconcile,',
-    '- the written financial assistance policy, eligibility criteria and application.',
-    '',
-    `${assistance ? assistanceBlock(assistance) : ''}${CLOSING}`,
-    '[Your name]',
-    '[Account number]',
-    '',
-  );
-  return lines.join('\n');
+  return { text, kept };
 }

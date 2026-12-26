@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CASES } from '../src/data.js';
+import { addLine, cloneBill, toSnapshot } from '../src/composer.js';
+import { CASES, LOCALITIES } from '../src/data.js';
 import { audit } from '../src/engine.js';
 import { createCase } from '../src/fixtures.js';
-import { buildLetter, LETTER_DISCLAIMER } from '../src/letter-builder.js';
+import { charityTier, fairTarget } from '../src/fair-target.js';
+import { buildLetter, carryEdits, joinParts, LETTER_DISCLAIMER, letterParts } from '../src/letter-builder.js';
 
 const letterFor = id => buildLetter(createCase(id), audit(createCase(id)));
 
@@ -97,4 +99,49 @@ test('LETTER_DISCLAIMER is exported for UI use outside the copyable letter text'
   assert.match(LETTER_DISCLAIMER, /not legal, medical or billing advice/);
   const letter = letterFor('demo-er');
   assert(!letter.includes(LETTER_DISCLAIMER), 'disclaimer must not appear inside the sendable letter body');
+});
+
+const partsFor = (snapshot, { kept, household } = {}) => {
+  const report = audit(snapshot);
+  const target = fairTarget(snapshot, report, 200, kept);
+  return letterParts(snapshot, report, household ? { tier: charityTier(household), target } : null, target.questions);
+};
+
+test('what the reader typed survives every change to the bill behind the letter', () => {
+  const type = letter => letter.replace('Dear Billing Office,', () => 'Dear Ms. Example,\n\nI paid $1 & $$ at the desk.').replace(/\[Your name\]/g, 'Sam Example');
+  let changes = 0;
+  for (const id of Object.keys(CASES)) {
+    const snapshot = createCase(id);
+    const edited = createCase(id);
+    edited.lines[0].billed += 5000;
+    edited.totals.billed += 5000;
+    const longer = toSnapshot(addLine(cloneBill(snapshot), { code: '71046', day: '2026-11-03', billed: 12000 }));
+    const next = [
+      ...snapshot.lines.map(line => partsFor(snapshot, { kept: new Set([line.id]) })),
+      ...Object.keys(LOCALITIES).map(locality => partsFor({ ...snapshot, locality })),
+      partsFor(edited), partsFor(longer), partsFor(snapshot, { household: { size: 3, income: 4_000_000 } }),
+      partsFor(edited, { household: { size: 5, income: 9_000_000 } }),
+    ];
+    const before = partsFor(snapshot);
+    for (const after of next) {
+      assert.deepEqual(carryEdits(type(joinParts(before)), before, after), { text: type(joinParts(after)), kept: false }, id);
+      assert.deepEqual(carryEdits(type(joinParts(after)), after, before), { text: type(joinParts(before)), kept: false }, `${id} and back`);
+      if (joinParts(after) !== joinParts(before)) changes++;
+    }
+  }
+  assert(changes > 20, String(changes));
+});
+
+test('a part the reader rewrote stays as they wrote it, and the rest still catches up', () => {
+  const before = partsFor(createCase('demo-er'));
+  const edited = createCase('demo-er');
+  edited.lines[5].billed = 20000;
+  edited.totals.billed += 8000;
+  const after = partsFor(edited);
+  const mine = joinParts(before).replace('1. Repeated charge', '1. You charged me twice');
+  const { text, kept } = carryEdits(mine, before, after);
+  assert.equal(kept, true);
+  assert(text.includes('1. You charged me twice (lines L5, L6)'));
+  assert(text.includes(after.totals) && !text.includes(before.totals));
+  assert.deepEqual(carryEdits(mine, before, before), { text: mine, kept: false }, 'nothing changed, nothing to say');
 });

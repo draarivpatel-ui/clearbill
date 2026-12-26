@@ -295,6 +295,25 @@ test('recoverable range matches hand-computed questioned amounts and caps at pat
   assert.equal(recoverableRange(huge, coding).highCents, huge.totals.patient);
 });
 
+test('a line is never questioned for more than it charged, however many rules cite it', () => {
+  const edited = (id, line, change) => {
+    const bill = createCase(id);
+    return { ...bill, lines: bill.lines.map(row => (row.id === line ? { ...row, ...change } : row)) };
+  };
+  // One extra scan at the Medicare rate is $223.75, but this line only charged $10.00.
+  assert.equal(analyzeBill(edited('demo-imaging', 'line-1', { units: 3, billed: 1000 })).recoverable.highCents, 1000);
+  let checked = 0;
+  for (const id of Object.keys(CASES)) for (const line of createCase(id).lines) for (const units of [1, 2, 3, 6, 10]) for (const billed of [line.billed, 1000, 100_000]) {
+    const bill = edited(id, line.id, { units, billed });
+    const cited = new Set(audit(bill).findings.filter(row => row.level === 'review' && !row.kind.startsWith('math-')).flatMap(row => row.lineIds));
+    const charged = bill.lines.filter(row => cited.has(row.id)).reduce((sum, row) => sum + row.billed, 0);
+    const { highCents } = analyzeBill(bill).recoverable;
+    assert(highCents <= charged, `${id} ${line.id} x${units} at ${billed}: questioned ${highCents} of ${charged}`);
+    checked++;
+  }
+  assert(checked > 200, String(checked));
+});
+
 test('dispute letter is deterministic, digested and cites questioned lines', () => {
   const analysis = analysisFor('demo-er');
   assert.equal(analysis.letter, disputeLetter(createCase('demo-er'), { plan: analysis.plan, recoverable: analysis.recoverable }));

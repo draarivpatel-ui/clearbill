@@ -176,6 +176,8 @@ const en = {
   'letter.added': 'Financial assistance request added at {percent} of the poverty guideline.', 'letter.removed': 'Financial assistance request removed.',
   'letter.refreshed': 'Financial assistance request updated. Your other edits stay as you wrote them.',
   'letter.kept': 'You edited the financial assistance request, so it stays as you wrote it. Reset to generated to use the new figures.',
+  'letter.carried': 'Letter updated to match the bill. What you typed is still here.',
+  'letter.stale': 'The bill changed. A part you rewrote stays as you wrote it. Reset to generated to use the new figures.',
 
   // Reference
   'ref.title': 'Medicare reference', 'ref.code': 'Procedure code', 'ref.setting': 'Service setting', 'ref.component': 'Component',
@@ -341,6 +343,8 @@ const es = {
   'letter.added': 'Se agregó la solicitud de ayuda económica con {percent} de la guía de pobreza.', 'letter.removed': 'Se quitó la solicitud de ayuda económica.',
   'letter.refreshed': 'Se actualizó la solicitud de ayuda económica. Sus otros cambios siguen como los escribió.',
   'letter.kept': 'Usted editó la solicitud de ayuda económica, así que se queda como la escribió. Vuelva al texto generado para usar las cifras nuevas.',
+  'letter.carried': 'La carta se actualizó según la factura. Lo que usted escribió sigue aquí.',
+  'letter.stale': 'La factura cambió. Una parte que usted reescribió se queda como la escribió. Vuelva al texto generado para usar las cifras nuevas.',
 
   'ref.title': 'Referencia de Medicare', 'ref.code': 'Código del procedimiento', 'ref.setting': 'Lugar del servicio', 'ref.component': 'Componente',
   'ref.office': 'Consultorio', 'ref.facility': 'Profesional en hospital', 'ref.base': 'Global (base)', 'ref.professional': 'Profesional (26)', 'ref.technical': 'Técnico (TC)',
