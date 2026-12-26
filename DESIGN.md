@@ -244,7 +244,7 @@ Corners are nearly square: 3px on buttons, inputs, chips and the segmented contr
 ### The red pen
 
 - Every charge with money in question has a 20px tick box in the left margin inside a 44px target, in the color of its reason. The charge is crossed out with a 2px stroke, and the fair target sits under it in forest.
-- Unticking lifts the stroke, and the finding behind it goes muted with a line saying it is left out of the letter. A charge nobody questions has no box, and a clean bill has no box column at all.
+- A tick means the letter asks about that charge, flagged or only priced high. Unticking lifts the stroke, and the finding behind it goes muted with a line saying it is left out of the letter. A charge nobody questions has no box, and a clean bill has no box column at all.
 - In forced colors the stroke becomes a real line-through.
 
 ### Practice bill composer

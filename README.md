@@ -16,7 +16,7 @@ What you can do in one minute:
 4. Under **Fair target and charity care**, set a household and an income to see its percent of the 2026 poverty guideline and an example charity care tier.
 5. Open **Letter** to edit, copy, print or download the request to the billing office.
 
-What changed in version 2, with something to try for each part, is in [`PATCH_NOTES.md`](PATCH_NOTES.md). The same list is inside the app under **What's new in v2**.
+What changed in version 2, with something to try for each part, is in [`PATCH_NOTES.md`](PATCH_NOTES.md). A short version is inside the app under **What's new in v2**.
 
 ## Run
 
@@ -44,7 +44,7 @@ The amount to question is measured on billed charges at 200% of the Medicare cli
 - **Fair target and charity care** splits every bill into flagged charges, charges above 150%, 200% or 250% of the Medicare clinician rate, and a fair target. The three always add up to the bill. Beside it, a household of 1 to 8 and a yearly income give the exact percent of the 2026 poverty guideline and one of three example tiers.
 - In **Reference**, select a locality, code, service setting and imaging component. Each price shows its work, practice expense and malpractice inputs. The same view has a fictional household guideline screener.
 - In **Worksheet**, switch English or Spanish and print. The original patient responsibility is shown as reported, not as a recommended amount to pay.
-- In **Letter**, edit the itemized-bill and billing-review request, then copy, print, reset or download it as a text file. **Include 2026 FPL Financial Assistance request in Dispute Letter** adds the household's exact percent and the fair target for every line. When the bill changes, the parts you left alone catch up and what you typed stays. It is an educational template, not legal or medical advice.
+- In **Letter**, edit the itemized-bill and billing-review request, then copy, print, reset or download it as a text file. It asks about every charge still ticked: what a rule flagged, and how the price was set for anything above the benchmark. **Include 2026 FPL Financial Assistance request in Dispute Letter** adds the household's exact percent and the fair target for every line. When the bill changes, the parts you left alone catch up and what you typed stays. It is an educational template, not legal or medical advice.
 - In **Export and verify evidence**, save the CSV, the canonical audit JSON, or the audit summary card as Markdown or JSON. Use the verifier in the same browser, or run `npm run verify -- path/to/audit.json`. A digest verifies matching bytes and replay; it is not a signature or proof of origin.
 - **EN** and **ES** at the top switch the whole workbench except the AI Lab, the letter itself and the saved files.
 - **Take the 60-second tour** is a guided walk in 6 steps. **Show me** runs the same rules on the ER visit and on a clean bill, side by side, and leaves your own bill, locality and edits alone. Flags are questions, not confirmed errors or savings, and zero flags does not prove correctness.
@@ -92,11 +92,11 @@ node scripts/lab-check.mjs
 node scripts/ai-lab-audit.mjs
 ```
 
-The Node suite (1,502 tests) checks independently calculated references, published unit limits, threshold and time boundaries, exact-cent reconciliation, bounded input perturbations, both export formats and authenticated decryption.
+The Node suite (1,506 tests) checks independently calculated references, published unit limits, threshold and time boundaries, exact-cent reconciliation, bounded input perturbations, both export formats and authenticated decryption.
 
 - **Practice bills:** every preset copies to an identical audit, every planted error raises exactly one flag and removing it clears the flag, and 4,000 random edits never break the audit, the four balance checks, the fair target or the letter.
 - **Fair target:** the ER visit is worked by hand, every preset adds up to the cent at every benchmark, unticking a line moves the total by exactly that line, and households of 1 to 8 cross 200% and 400% at the exact cent.
-- **Letter:** the assistance request states exact figures, and whatever the reader typed survives a change to the bill.
+- **Letter:** every ticked charge is asked about and no accepted price is, on every case at every benchmark. The assistance request states exact figures, and whatever the reader typed survives a change to the bill.
 - **Language:** both dictionaries have the same keys and placeholders, and the page text matches the English one.
 - **Sensitivity lab:** pure-JS SHA-256 vectors and seeded parity against `node:crypto` and Web Crypto, locality-by-setting formula parity across the whole catalog, boundary sweeps, replay counts, formula-safe CSV layout, digest parity across formats, tamper rejection and hostile bookmark inputs.
 - **Reasoning lab:** deterministic replay and canonical serialization, exact markup and z-score bands, every coverage-tree outcome, plan ordering, range caps, simulator cents, waterfall continuity, PII scrub patterns, endpoint gating and canonical-safe assist payloads.

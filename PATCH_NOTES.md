@@ -4,7 +4,7 @@ At kickoff ClearBill could point at odd lines on three bills it already knew. No
 
 | Kickoff, `2642c04` | Version 2 |
 | --- | --- |
-| ![The kickoff build on the ER visit, with a bill, its findings and an empty proof box](docs/kickoff.png) | ![Version 2 on the same ER visit, with the amount to question in large red type and each questioned charge crossed out](docs/first-screen.png) |
+| ![The kickoff build on the ER visit, with the bill, its findings and a proof box still waiting for results](docs/kickoff.png) | ![Version 2 on the same ER visit, with the amount to question in large red type and each questioned charge crossed out](docs/first-screen.png) |
 
 **See it in ten seconds.** Press **Plant a billing error**. A clean `$210.00` bill gets two colonoscopy codes that Medicare's coding rules normally treat as one. A red **Caught** stamp lands and the page reads `$2,713.40` to question of `$3,340.00` billed.
 
@@ -34,6 +34,8 @@ These notes cover everything added after `2642c04`, the last commit before kicko
 
 **Now.** Four buttons each put one classic mistake on your bill, and **Undo** takes it back off.
 
+**Try it.** Open **Routine follow-up** and press **Customize this bill**. Press one of the four, then **Undo** before the next.
+
 | Press | What lands on the clean `$210.00` bill | What ClearBill says | To question |
 | --- | --- | --- | ---: |
 | **Unbundled pair** | Two colonoscopy codes at `$1,650.00` and `$1,480.00` | Possible unbundling | `$2,713.40` |
@@ -59,7 +61,7 @@ The last column adds what the rule flagged to whatever else sits above twice the
 
 **Before.** A draft at the bottom of the AI Lab.
 
-**Now.** The **Letter** tab turns your questions into a plain request to the billing office that you can edit, copy, print or download. Tick **Include 2026 FPL Financial Assistance request in Dispute Letter** and it adds your exact percent and the fair target for every line. Change the bill or the benchmark afterwards and the letter catches up. What you typed stays.
+**Now.** The **Letter** tab asks the billing office about every charge you left ticked, both what a rule flagged and what is simply priced high. Edit it, copy it, print it or download it. Tick **Include 2026 FPL Financial Assistance request in Dispute Letter** and it adds your exact percent and the fair target for every line. Change the bill or the benchmark afterwards and the letter catches up. What you typed stays.
 
 ### Surprise out-of-network bills
 
@@ -76,10 +78,10 @@ The last column adds what the rule flagged to whatever else sits above twice the
 ### Smaller changes
 
 - **Take the 60-second tour** walks through the app in 6 stops.
-- **What's new in v2** opens this list inside the app. Every row has a **Try it** button, and 8 checks run the claims in your own browser.
+- **What's new in v2** opens a short version of this list inside the app. Every row has a **Try it** button, and 8 checks run the claims in your own browser.
 - **Summary card (.md)** and **Summary card (.json)** save a short record of the audit.
 - The bill shows how many times the Medicare rate was charged. On the ER visit a `$460.00` doctor's fee is 3.7x.
-- The empty proof box is gone from the first screen, and its button now simply says **Show me**.
+- The proof box that sat on the first screen with no results until you asked is gone. Its button now simply says **Show me**, and the box appears only when you press it.
 
 ## Fixed
 
@@ -106,7 +108,7 @@ All three were fixed on December 25, and each has a test that fails without the 
 
 | Counted by running both versions | Kickoff | Version 2 |
 | --- | ---: | ---: |
-| Node tests passing | 1,314 | 1,502 |
+| Node tests passing | 1,314 | 1,506 |
 | Browser checks passing, at laptop and phone sizes | 60 | 90 |
 | Cases | 3 | 4, plus any bill you build |
 | Packages to install, or requests to other sites | 0 | 0 |
@@ -131,7 +133,9 @@ node scripts/ai-lab-audit.mjs
 | `3a8fd34` | Dec 25 | Practice bills, planted errors, the fair target and Spanish on screen |
 | `09088f6` | Dec 25 | The number, the crossed-out charges and the tick boxes |
 | `e54da3d` | Dec 25 | The letter keeps what you typed |
-| The commit that holds this page | Dec 25 | These notes, their tests, and new pictures |
+| `4c98e7c` | Dec 25 | These notes, the test that checks them, and new pictures |
+| `cd82123` | Dec 25 | The letter and the worksheet ask about high prices too |
+| The commit that holds this page | Dec 25 | Corrections to these notes |
 
 Each one sits on top of the last. No earlier commit was changed.
 
