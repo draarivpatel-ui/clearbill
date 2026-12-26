@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { CASES } from '../src/data.js';
 import { audit } from '../src/engine.js';
 import { createCase } from '../src/fixtures.js';
-import { assistanceBlock, buildLetter, swapPart } from '../src/letter-builder.js';
+import { assistanceBlock, buildLetter, letterParts, swapPart } from '../src/letter-builder.js';
+import { worksheetTopics } from '../src/worksheet.js';
 import { MAX_HOUSEHOLD, TARGETS, charityTier, fairTarget, multipleText, percentText } from '../src/fair-target.js';
 import { addLine, blankBill, cloneBill, duplicateLine, toSnapshot, updateLine } from '../src/composer.js';
 
@@ -144,16 +146,70 @@ test('a finding leaves the letter when the reader accepts the charge behind it, 
   assert.deepEqual(kinds(ask(5, 6)), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'one film is still in question');
   assert.deepEqual(kinds(ask(5, 6, 7)), ['ptp-pair-review']);
   for (const percent of TARGETS) assert.deepEqual(kinds(fairTarget(snapshot, report, percent, new Set(['line-6']))), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'the benchmark never changes what is asked');
-  const letter = buildLetter(snapshot, report, null, ask(4, 6).questions);
+  const letter = buildLetter(snapshot, report, null, ask(4, 6));
   assert.match(letter, /\n1\. Similar same-day charges[\s\S]*\n2\. Units above the reference/);
   assert.doesNotMatch(letter, /unbundling|Repeated charge|82947|\n3\. /);
-  assert.equal(buildLetter(snapshot, report, null, ask().questions), buildLetter(snapshot, report), 'with every line ticked the letter is the one it always was');
-  const silent = buildLetter(snapshot, report, null, ask(4, 5, 6, 7).questions);
+  const silent = buildLetter(snapshot, report, null, ask(2, 4, 5, 6, 7));
   assert.match(silent, /I have no question about a specific charge\. Please confirm the itemized bill matches\n/);
   assert.doesNotMatch(silent, /No line was flagged/, 'the audit did flag lines, so the letter does not say otherwise');
   const request = assistanceBlock({ tier: charityTier({ size: 3, income: 4_000_000 }), target: ask(4) });
   assert.match(request, /L4 \/ 82947 \/ billed \$39\.00 \/ target \$39\.00 \(kept as billed\)/);
   assert.match(request, /Estimated disputable savings \$528\.76\./);
+});
+
+test('a price above the benchmark is asked about as a price, worked by hand on the ER visit', () => {
+  const snapshot = createCase('demo-er');
+  const report = audit(snapshot);
+  const letter = (percent, ...numbers) => buildLetter(snapshot, report, null, fairTarget(snapshot, report, percent, new Set(numbers.map(number => `line-${number}`))));
+  const block = /Questions about price, for charges above (\d+)% of the Medicare clinician rate:\n[\s\S]*?\n\n/;
+  const lines = text => text.match(block)[0].split('\n').filter(line => line.startsWith('   - '));
+  assert.deepEqual(lines(letter(200)), [
+    '   - L2 / 99284 / ER assessment, level 4 / Clinician group / $460.00 / Medicare rate $123.26',
+    '   - L5 / 71046-26 / Chest radiograph, two views / Clinician group / $120.00 / Medicare rate $10.18',
+    '   - L7 / 71046-26 / Chest radiograph, two views / Clinician group / $116.00 / Medicare rate $10.18',
+  ]);
+  assert.equal(letter(200).replace(block, ''), buildLetter(snapshot, report), 'the rest is the letter it always was');
+  assert.match(letter(150), /above 150% of the Medicare clinician rate/);
+  assert.equal(lines(letter(200, 2)).length, 2, 'an accepted price is not asked about');
+  assert.doesNotMatch(letter(200, 2), /L2 \//);
+  // With every flag accepted and one price left, the letter neither says nothing was flagged nor that there is no question.
+  const priceOnly = letter(200, 4, 5, 6, 7);
+  assert.deepEqual(lines(priceOnly).length, 1);
+  assert.doesNotMatch(priceOnly, /No line was flagged|no question about a specific charge|flagged on this bill/);
+  // One film priced at $120.00 breaks no rule, and it is still most of the headline.
+  const film = toSnapshot(addLine(blankBill(), { code: '71046', units: 2, billed: 24000 }));
+  const filmReport = audit(film);
+  const filmLetter = buildLetter(film, filmReport, null, price(film));
+  assert.equal(filmReport.findings.length, 0);
+  assert(price(film).savings > 0);
+  assert.match(filmLetter, /L1 \/ 71046 \/ .* \/ \$240\.00 \/ Medicare rate \$66\.40 for 2 units\n/);
+  assert.doesNotMatch(filmLetter, /No line was flagged/);
+});
+
+test('every ticked charge reaches the letter and the worksheet, and no accepted price does, on every case', () => {
+  let asked = 0;
+  for (const id of Object.keys(CASES)) {
+    const snapshot = createCase(id);
+    const report = audit(snapshot);
+    for (const percent of TARGETS) {
+      for (const accepted of [null, ...snapshot.lines.map(line => line.id)]) {
+        const target = fairTarget(snapshot, report, percent, new Set(accepted ? [accepted] : []));
+        const { questions } = letterParts(snapshot, report, null, target);
+        const [flags, prices = ''] = questions.split('Questions about price');
+        for (const row of target.rows) {
+          const name = `L${row.id.slice(5)} / ${row.code}`;
+          if (row.reason === 'kept') assert(!prices.includes(name), `${id} ${percent} ${name} was accepted`);
+          else if (row.asked > 0) {
+            assert((row.flagged > 0 ? flags : prices).includes(name), `${id} ${percent} ${name} is ticked`);
+            asked++;
+          }
+        }
+        assert.equal(worksheetTopics(report, target).includes('price'), target.above > 0);
+        assert.equal(/No line was flagged|no question about a specific charge/.test(questions), target.savings === 0 && !target.questions.length, `${id} ${percent} ${accepted}`);
+      }
+    }
+  }
+  assert(asked > 150, String(asked));
 });
 
 test('a total that does not add up is always worth asking about', () => {

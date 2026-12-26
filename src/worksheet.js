@@ -10,6 +10,7 @@ const en = {
     duplicate: 'Which visits or tests do the repeated charges represent? Can you identify the date, service and clinician for each line?',
     ptp: 'Was the test or procedure already included in another line? If billed separately, what documentation supports it?',
     mue: 'How many units were performed? Please explain the number shown on each line.',
+    price: 'How was the price set for each clinician charge above the Medicare rate? Is a lower rate available?',
     math: 'Please walk through the charges, adjustments, plan payment, deductible, copay and coinsurance. If a total is wrong, can I get a corrected bill?',
     gfe: 'Please compare the initial bill with the written estimate for this same provider. Is a correction possible? Could the federal self-pay dispute process apply?',
     oono: 'Was any biller out of network for this visit? If so, which federal or state protections limit the balance, and can the charge be reprocessed at the in-network rate?',
@@ -33,6 +34,7 @@ const es = {
     duplicate: '\u00bfA qu\u00e9 visitas o pruebas corresponden los cargos repetidos? \u00bfPueden indicar la fecha, el servicio y el profesional de cada cargo?',
     ptp: '\u00bfLa prueba o el procedimiento ya se incluy\u00f3 en otro cargo? Si se factur\u00f3 por separado, \u00bfqu\u00e9 documentaci\u00f3n lo justifica?',
     mue: '\u00bfCu\u00e1ntas unidades se realizaron? Por favor, expliquen el n\u00famero que aparece en cada cargo.',
+    price: '\u00bfC\u00f3mo se fij\u00f3 el precio de cada cargo profesional por encima de la tarifa de Medicare? \u00bfHay una tarifa m\u00e1s baja disponible?',
     math: '\u00bfPueden explicar los cargos, los ajustes, el pago del seguro, el deducible, el copago y el coseguro? Si un total est\u00e1 mal, \u00bfpueden corregir la factura?',
     gfe: '\u00bfPueden comparar la factura inicial con la estimaci\u00f3n escrita de este mismo proveedor? \u00bfSe puede corregir? \u00bfAplica el proceso federal de disputa para pacientes que pagan por su cuenta?',
     oono: '\u00bfAlg\u00fan facturador estuvo fuera de la red en esta visita? Si es as\u00ed, \u00bfqu\u00e9 protecciones federales o estatales limitan el saldo y se puede reprocesar el cargo a la tarifa dentro de la red?',
@@ -46,12 +48,14 @@ const es = {
 
 export const COPY = Object.freeze({ en, es });
 
-export function worksheetTopics(report) {
-  const kinds = report.findings.map(item => item.kind);
+// `target` is the fair target with the reader's own ticks, as for the letter. Without it the sheet covers the flags alone.
+export function worksheetTopics(report, target = null) {
+  const kinds = (target ? target.questions : report.findings).map(item => item.kind);
   const topics = [
     [kinds.some(kind => kind.endsWith('-duplicate')), 'duplicate'],
     [kinds.some(kind => kind.startsWith('ptp-')), 'ptp'],
     [kinds.includes('mue-units'), 'mue'],
+    [target?.above > 0, 'price'],
     [kinds.includes('out-of-network'), 'oono'],
     [kinds.some(kind => kind.startsWith('math-')), 'math'],
     [report.estimate !== null, 'gfe'],

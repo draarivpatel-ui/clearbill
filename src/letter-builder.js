@@ -1,6 +1,6 @@
 // Dispute and itemized-bill request letter builder. Pure deterministic
 // functions: the same fictional snapshot and audit report always produce
-// byte-identical letter text, populated from the flagged line items.
+// byte-identical letter text, populated from the charges the reader is asking about.
 import { CATALOG, ENTITY } from './data.js';
 import { serviceDays, usd } from './engine.js';
 import { percentText } from './fair-target.js';
@@ -95,15 +95,31 @@ export function assistanceBlock({ tier, target }) {
 const CLOSING = 'Sincerely,';
 const paragraph = (...lines) => `${lines.join('\n')}\n`;
 
-function questionLines(snapshot, report, questions) {
-  if (!questions.length) {
+// No rule flags a high price on its own, so it is asked about as a price and never called an error.
+function priceLines(byId, { percent, rows }) {
+  const high = rows.filter(row => row.above > 0);
+  if (!high.length) return [];
+  return [
+    `Questions about price, for charges above ${percent}% of the Medicare clinician rate:`,
+    'That rate is a public reference, not a limit on what you may charge. Please explain how each',
+    'price below was set, and tell me whether a lower rate applies.',
+    ...high.map(row => `${lineRow(byId.get(row.id))} / Medicare rate ${usd(row.rate * row.units)}${row.units > 1 ? ` for ${row.units} units` : ''}`),
+    '',
+  ];
+}
+
+function questionLines(snapshot, report, target) {
+  const byId = new Map(snapshot.lines.map(line => [line.id, line]));
+  const questions = target ? target.questions : report.findings;
+  const prices = target ? priceLines(byId, target) : [];
+  if (!questions.length && !prices.length) {
     return report.findings.length
       ? ['I have no question about a specific charge. Please confirm the itemized bill matches',
         'my visit records and send written confirmation of the balance.', '']
       : ['No line was flagged by the fictional audit screens. Please confirm the itemized',
         'bill matches my visit records and send written confirmation of the balance.', ''];
   }
-  const byId = new Map(snapshot.lines.map(line => [line.id, line]));
+  if (!questions.length) return prices;
   const lines = ['Questions about specific charges flagged on this bill:'];
   questions.forEach((item, index) => {
     const ids = item.lineIds.map(lineLabel).join(', ');
@@ -111,12 +127,13 @@ function questionLines(snapshot, report, questions) {
     lines.push(`${index + 1}. ${item.title}${ids ? ` (lines ${ids})` : ''}: ${request}`);
     for (const id of item.lineIds) if (byId.has(id)) lines.push(lineRow(byId.get(id)));
   });
-  return [...lines, ''];
+  return [...lines, '', ...prices];
 }
 
 // The letter in the order it reads, one entry for each part that can change on its own when the bill does.
-// `questions` are the findings the reader still wants to raise. The letter never asks about a charge they accepted.
-export function letterParts(snapshot, report, assistance = null, questions = report.findings) {
+// `target` is the fair target with the reader's own ticks. Every charge still ticked is asked about, whether a rule flagged
+// it or its price is above the benchmark, and a charge they accepted is not. Without it the letter covers the flags alone.
+export function letterParts(snapshot, report, assistance = null, target = null) {
   const matched = report.balances.filter(row => row.matches).length;
   return {
     address: paragraph('[Your name]', '[Your mailing address]', '[Today\'s date]', '', 'Billing Office'),
@@ -133,7 +150,7 @@ export function letterParts(snapshot, report, assistance = null, questions = rep
       '   biller and charge for this visit, along with the explanation of benefits.',
       '',
     ),
-    questions: paragraph(...questionLines(snapshot, report, questions)),
+    questions: paragraph(...questionLines(snapshot, report, target)),
     totals: paragraph(
       `Bill totals as shown: billed ${usd(snapshot.totals.billed)}, plan paid ${usd(snapshot.totals.insurer)},`,
       `patient responsibility ${usd(snapshot.totals.patient)}. ${matched} of ${report.balances.length} balance checks match.`,
@@ -162,15 +179,18 @@ export function swapPart(text, previous, next) {
   return at < 0 ? `${text.trimEnd()}\n\n${next}` : text.slice(0, at) + next + text.slice(at);
 }
 
-// The bill changed after the reader typed in the letter. Every part they left alone catches up and the rest stays theirs;
-// `kept` says that a part they rewrote is now behind the bill.
+// Bring an edited letter up to date. Every part the reader left alone catches up and the rest stays theirs. `kept` names
+// the parts they rewrote that are now behind, and `parts` remembers those as last written, so they stay known as behind.
 export function carryEdits(text, before, after) {
-  let kept = false;
+  const parts = { ...after };
+  const kept = [];
   for (const name of Object.keys(after)) {
     if (before[name] === after[name]) continue;
     const next = swapPart(text, before[name], after[name]);
-    if (next === null) kept = true;
-    else text = next;
+    if (next === null) {
+      kept.push(name);
+      parts[name] = before[name];
+    } else text = next;
   }
-  return { text, kept };
+  return { text, parts, kept };
 }

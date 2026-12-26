@@ -169,7 +169,7 @@ const en = {
 
   // Letter
   'letter.title': 'Dispute letter builder', 'letter.strong': 'Educational template, not legal or medical advice.',
-  'letter.rest': 'This letter is generated deterministically from the flagged lines of the current fictional bill. Review and edit it before sending anything, and never include real personal health information.',
+  'letter.rest': 'This letter is generated deterministically from the charges ticked on the current fictional bill. Review and edit it before sending anything, and never include real personal health information.',
   'letter.copy': 'Copy letter', 'letter.download': 'Download letter (.txt)', 'letter.print': 'Print letter', 'letter.reset': 'Reset to generated', 'letter.output': 'Generated dispute letter, editable',
   'letter.copied': 'Letter copied to the clipboard.', 'letter.blocked': 'Clipboard blocked by the browser. Select the letter text and copy it manually.',
   'letter.downloaded': 'Letter downloaded as a text file.', 'letter.printing': 'Print dialog opened for the letter.', 'letter.restored': 'Letter reset to the generated text.',
@@ -336,7 +336,7 @@ const es = {
   'share.needs': 'Abrir un resumen necesita HTTPS o localhost.', 'share.failed': 'No se pudo abrir este resumen ficticio. Revise el enlace, la clave y la versión de las reglas.', 'share.opened': 'Resumen ficticio abierto.',
 
   'letter.title': 'Carta de disputa', 'letter.strong': 'Plantilla educativa, no es asesoría legal ni médica.',
-  'letter.rest': 'La carta se genera siempre igual a partir de los cargos con alerta de la factura ficticia actual, y está en inglés porque va dirigida a la oficina de facturación. Revísela y edítela antes de enviar algo, y nunca incluya información médica real.',
+  'letter.rest': 'La carta se genera siempre igual a partir de los cargos marcados en la factura ficticia actual, y está en inglés porque va dirigida a la oficina de facturación. Revísela y edítela antes de enviar algo, y nunca incluya información médica real.',
   'letter.copy': 'Copiar la carta', 'letter.download': 'Descargar la carta (.txt)', 'letter.print': 'Imprimir la carta', 'letter.reset': 'Volver al texto generado', 'letter.output': 'Carta de disputa generada, editable',
   'letter.copied': 'Carta copiada al portapapeles.', 'letter.blocked': 'El navegador bloqueó el portapapeles. Seleccione el texto y cópielo a mano.',
   'letter.downloaded': 'Carta descargada como archivo de texto.', 'letter.printing': 'Se abrió el cuadro de impresión de la carta.', 'letter.restored': 'La carta volvió al texto generado.',

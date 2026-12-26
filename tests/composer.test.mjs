@@ -371,8 +371,11 @@ test('4,000 random edits never break the audit, the balances, the fair target or
       if (step % 10) continue;
       const { recoverable } = analyzeBill(snapshot);
       assert(recoverable.lowCents >= 0 && recoverable.highCents <= snapshot.totals.billed, JSON.stringify(recoverable));
-      const documents = [buildLetter(snapshot, report), buildLetter(snapshot, report, null, fairTarget(snapshot, report, 200, kept).questions), summaryMarkdown(snapshot, report), makeCsv(snapshot), COPY.es.cases[snapshot.id], ...worksheetTopics(report).map(topic => COPY.es.checks[topic])];
+      const documents = [buildLetter(snapshot, report), buildLetter(snapshot, report, null, fairTarget(snapshot, report, 200, kept)), summaryMarkdown(snapshot, report), makeCsv(snapshot), COPY.es.cases[snapshot.id], ...worksheetTopics(report).map(topic => COPY.es.checks[topic])];
       for (const document of documents) assert.doesNotMatch(document, /undefined|NaN|\[object/);
+      for (const row of fairTarget(snapshot, report, 200, kept).rows) {
+        if (row.asked > 0 && row.reason !== 'kept') assert(documents[1].includes(`L${row.id.slice(5)} / ${row.code}`), `${row.id} is ticked but the letter does not ask about it`);
+      }
     }
   }
   assert.equal(edits, 4000);

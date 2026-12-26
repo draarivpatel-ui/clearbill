@@ -32,8 +32,8 @@ export const TOUR_STEPS = Object.freeze([
   Object.freeze({
     target: '[data-view="letter"]',
     title: 'Open the letter builder',
-    body: 'The Letter view turns the flagged lines into a plain-language request you can copy, edit, download or print. One checkbox adds your exact poverty guideline percent and the fair target for every line.',
-    es: translated('Abra la carta', 'La vista Carta convierte los cargos con alerta en una solicitud clara que puede copiar, editar, descargar o imprimir. Una casilla agrega su porcentaje exacto de la guía de pobreza y el monto justo de cada cargo.'),
+    body: 'The Letter view turns every ticked charge into a plain-language request you can copy, edit, download or print. One checkbox adds your exact poverty guideline percent and the fair target for every line.',
+    es: translated('Abra la carta', 'La vista Carta convierte cada cargo marcado en una solicitud clara que puede copiar, editar, descargar o imprimir. Una casilla agrega su porcentaje exacto de la guía de pobreza y el monto justo de cada cargo.'),
   }),
   Object.freeze({
     target: '#export-details',

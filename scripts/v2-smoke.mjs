@@ -394,11 +394,16 @@ async function runViewport(cdp, app, scratch, width, height) {
     await click('[data-view=letter]');
     assert.doesNotMatch(await value('#letter-output'), /unbundling|82947/, 'an accepted charge is never questioned in the letter');
     assert.match(await value('#letter-output'), /3\. Units above the reference/);
+    assert.match(await value('#letter-output'), /above 200% of the Medicare clinician rate:[\s\S]*L2 \/ 99284 .* \/ \$460\.00 \/ Medicare rate \$123\.26/, 'a ticked charge no rule flagged is asked about too');
     await click('[data-view=worksheet]');
     assert.doesNotMatch(await text('#worksheet-body'), /already included|bundled/i);
+    assert.match(await text('#worksheet-body'), /How was the price set for each clinician charge above the Medicare rate/);
     await click('[data-view=audit]');
     await press('[data-ask=line-2]');
     assert.equal(await text('.meter-savings strong'), '$315.28', '$528.76 less the $213.48 above the benchmark on line 2');
+    await click('[data-view=letter]');
+    assert.doesNotMatch(await value('#letter-output'), /L2 \//, 'an accepted price leaves the letter');
+    await click('[data-view=audit]');
     // Far down the bill the headline has scrolled away, and the strip carries the same figure.
     assert.equal(await evaluate(`${q('#money-strip')}.dataset.on`), String(await evaluate(`${q('.meter-head')}.getBoundingClientRect().bottom <= 0`)));
     await evaluate(`${q('#settlement')}.scrollIntoView({ block: 'end' })`);
@@ -555,6 +560,24 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('[data-plant=surprise]');
     assert.deepEqual(await kinds(), ['out-of-network']);
     await press('#composer-undo');
+    // One film breaks no rule. Its price is still the whole headline, so the letter has to ask about it.
+    await type('#composer-code', 'xray');
+    await key('Enter');
+    await press('#composer-add');
+    assert.deepEqual([await text('.meter-savings strong'), await text('#finding-count')], ['$53.60', '0']);
+    await click('[data-view=letter]');
+    assert.match(await value('#letter-output'), /Questions about price[\s\S]*L1 \/ 71046 .* \/ \$120\.00 \/ Medicare rate \$33\.20/);
+    assert.doesNotMatch(await value('#letter-output'), /No line was flagged/);
+    // Paying for the only line yourself changes what kind of bill it is, never what the reader typed.
+    await evaluate(`(() => { const el = ${q('#letter-output')}; el.value = el.value.replace('Dear Billing Office,', 'Dear Ms. Example,'); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await click('[data-view=audit]');
+    await press('#ledger [data-field=edit]');
+    await select('#ledger .line-editor [data-field=network]', 'self');
+    await click('[data-view=letter]');
+    assert.match(await value('#letter-output'), /Dear Ms\. Example,/, 'a bill turned to self-pay keeps the letter');
+    await click('[data-view=audit]');
+    await press('#composer-undo');
+    await press('#composer-undo');
     await press('#composer-undo');
     assert.equal(await rowCount(), 10, 'Undo brings the earlier bill back');
     mark(`${width}x${height} practice bill: replayable bundle, no sealing, worksheet, AI Lab and letter with 0 to 10 lines`);
@@ -622,6 +645,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     await press('#fair-percent [data-percent="250"]');
     await click('[data-view=letter]');
     assert.match(await value('#letter-output'), /Dear Ms\. Example,[\s\S]*Fair target total \$1,957\.05/, 'new figures, same edits');
+    assert.match(await value('#letter-output'), /for charges above 250% of the Medicare clinician rate/, 'the price question follows the benchmark');
     const typed = await value('#letter-output');
     const tickLine4 = async () => {
       await click('[data-view=audit]');
@@ -648,6 +672,9 @@ async function runViewport(cdp, app, scratch, width, height) {
     const rewritten = await tickLine4();
     assert(rewritten.includes('Our household') && !rewritten.includes('Possible unbundling'), 'their part stays and the questions follow the bill');
     assert.match(await text('#letter-status'), /A part you rewrote stays/);
+    await press('#letter-include');
+    assert.equal((await value('#letter-output')).split('Financial assistance request:').length, 2, 'asking again never adds a second request');
+    await press('#letter-include');
     await tickLine4();
     await press('#letter-reset');
     assert.doesNotMatch(await value('#letter-output'), /Our household|poverty guideline/);

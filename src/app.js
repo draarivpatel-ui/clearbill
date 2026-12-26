@@ -6,7 +6,7 @@ import { mountComposer } from './composer-view.js';
 import { multipleText, percentText } from './fair-target.js';
 import { mountFairTarget } from './fair-view.js';
 import { UI, caseMeta, caseText, codeName, entityName, findingText, localityName, translate } from './i18n.js';
-import { assistanceBlock, carryEdits, joinParts, letterParts, swapPart } from './letter-builder.js';
+import { carryEdits, joinParts, letterParts } from './letter-builder.js';
 import { summaryJson, summaryMarkdown } from './summary-card.js';
 import { mountTour } from './tour.js';
 import { mountWhatsNew } from './whats-new.js';
@@ -524,7 +524,7 @@ function renderWorksheet() {
     summary.append(entry);
   }
   const questions = node('ol', '', 'worksheet-list');
-  for (const topic of worksheetTopics({ ...report, findings: fair.target().questions })) questions.append(node('li', words.checks[topic]));
+  for (const topic of worksheetTopics(report, fair.target())) questions.append(node('li', words.checks[topic]));
   const notes = node('div', '', 'worksheet-note');
   notes.append(node('h2', words.notes), node('p', words.reminders));
   for (let i = 0; i < 3; i++) {
@@ -539,39 +539,44 @@ function renderWorksheet() {
   for (const button of all('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === language));
 }
 
+const currentLetter = () => letterParts(state.snapshot, state.report, state.assistance ? fair.assistance() : null, fair.target());
+
 // A new bill gets a new letter. When the same bill changes, whatever the reader typed is carried into the updated one.
+// A practice bill is one bill, even when turning its last line to self-pay changes its ID.
 function renderLetter(force = false) {
   const { letter, snapshot, build } = state;
   if (!force && letter.build === build) return;
   const output = $('letter-output');
   const text = output.value;
-  const parts = letterParts(snapshot, state.report, state.assistance ? fair.assistance() : null, fair.target().questions);
-  const edited = !force && letter.id === snapshot.id && text !== joinParts(letter.parts);
-  const next = edited ? carryEdits(text, letter.parts, parts) : { text: joinParts(parts), kept: false };
+  const parts = currentLetter();
+  const same = letter.id === snapshot.id || (isCustomId(letter.id) && isCustomId(snapshot.id));
+  const typed = !force && same && text !== joinParts(letter.parts);
+  const next = typed ? carryEdits(text, letter.parts, parts) : { text: joinParts(parts), parts, kept: [] };
   output.value = next.text;
-  state.letter = { id: snapshot.id, build, parts };
-  if (next.kept) say($('letter-status'), 'letter.stale');
-  else if (edited && next.text !== text) say($('letter-status'), 'letter.carried');
+  state.letter = { id: snapshot.id, build, parts: next.parts };
+  if (next.kept.length) say($('letter-status'), 'letter.stale');
+  else if (typed && next.text !== text) say($('letter-status'), 'letter.carried');
   else hush($('letter-status'));
 }
 
-// The checkbox and the simulator only ever touch the request itself. Everything else in the letter belongs to the reader.
-function syncAssistance() {
+// The benchmark, the household or the checkbox changed under a letter that is already written.
+function syncLetter() {
   for (const box of all('[data-assistance]')) box.checked = state.assistance;
-  if (state.letter.build !== state.build) return;
-  const previous = state.letter.parts.assistance;
-  const next = state.assistance ? assistanceBlock(fair.assistance()) : '';
-  if (next === previous) return;
-  const text = swapPart($('letter-output').value, previous, next);
-  if (text === null) {
-    say($('letter-status'), 'letter.kept');
-    return;
-  }
-  const status = !next ? 'letter.removed' : previous ? 'letter.refreshed' : 'letter.added';
-  $('letter-output').value = text;
-  state.letter.parts.assistance = next;
-  if (next) revealAssistance();
-  say($('letter-status'), status, () => ({ percent: fair.percentLabel() }));
+  const { letter, build } = state;
+  if (letter.build !== build) return;
+  const output = $('letter-output');
+  const typed = output.value !== joinParts(letter.parts);
+  const { text, parts, kept } = carryEdits(output.value, letter.parts, currentLetter());
+  if (text === output.value && !kept.length) return;
+  const { assistance: previous } = letter.parts;
+  const { assistance: next } = parts;
+  output.value = text;
+  letter.parts = parts;
+  if (next && next !== previous) revealAssistance();
+  if (kept.length) say($('letter-status'), kept.includes('assistance') ? 'letter.kept' : 'letter.stale');
+  else if (next !== previous) say($('letter-status'), !next ? 'letter.removed' : previous ? 'letter.refreshed' : 'letter.added', () => ({ percent: fair.percentLabel() }));
+  else if (typed) say($('letter-status'), 'letter.carried');
+  else hush($('letter-status'));
 }
 
 // Scroll the letter to the assistance request, measured by laying out only the text above it.
@@ -785,7 +790,7 @@ const tryChange = {
   },
   letter: () => {
     state.assistance = true;
-    syncAssistance();
+    syncLetter();
     showView('letter');
     revealAssistance();
   },
@@ -798,7 +803,7 @@ const tryChange = {
 
 function initialize() {
   const tools = { $, node, option, t, language: () => state.language };
-  fair = mountFairTarget({ ...tools, cell, onTrace: linkEvidence, onTarget: patchLedger, onHousehold: syncAssistance });
+  fair = mountFairTarget({ ...tools, cell, onTrace: linkEvidence, onTarget: patchLedger, onHousehold: syncLetter });
   composer = mountComposer({
     ...tools, say, flags, showFinding,
     show(snapshot, { typing = false, fresh = false } = {}) {
@@ -828,7 +833,7 @@ function initialize() {
   });
   for (const box of all('[data-assistance]')) box.addEventListener('change', () => {
     state.assistance = box.checked;
-    syncAssistance();
+    syncLetter();
   });
   for (const button of all('[data-ui-language]')) button.addEventListener('click', () => setLanguage(button.dataset.uiLanguage));
   const tour = mountTour($('tour'), {

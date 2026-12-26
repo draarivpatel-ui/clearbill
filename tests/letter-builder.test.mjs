@@ -104,7 +104,7 @@ test('LETTER_DISCLAIMER is exported for UI use outside the copyable letter text'
 const partsFor = (snapshot, { kept, household } = {}) => {
   const report = audit(snapshot);
   const target = fairTarget(snapshot, report, 200, kept);
-  return letterParts(snapshot, report, household ? { tier: charityTier(household), target } : null, target.questions);
+  return letterParts(snapshot, report, household ? { tier: charityTier(household), target } : null, target);
 };
 
 test('what the reader typed survives every change to the bill behind the letter', () => {
@@ -124,8 +124,8 @@ test('what the reader typed survives every change to the bill behind the letter'
     ];
     const before = partsFor(snapshot);
     for (const after of next) {
-      assert.deepEqual(carryEdits(type(joinParts(before)), before, after), { text: type(joinParts(after)), kept: false }, id);
-      assert.deepEqual(carryEdits(type(joinParts(after)), after, before), { text: type(joinParts(before)), kept: false }, `${id} and back`);
+      assert.deepEqual(carryEdits(type(joinParts(before)), before, after), { text: type(joinParts(after)), parts: after, kept: [] }, id);
+      assert.deepEqual(carryEdits(type(joinParts(after)), after, before), { text: type(joinParts(before)), parts: before, kept: [] }, `${id} and back`);
       if (joinParts(after) !== joinParts(before)) changes++;
     }
   }
@@ -140,8 +140,39 @@ test('a part the reader rewrote stays as they wrote it, and the rest still catch
   const after = partsFor(edited);
   const mine = joinParts(before).replace('1. Repeated charge', '1. You charged me twice');
   const { text, kept } = carryEdits(mine, before, after);
-  assert.equal(kept, true);
+  assert.deepEqual(kept, ['questions']);
   assert(text.includes('1. You charged me twice (lines L5, L6)'));
   assert(text.includes(after.totals) && !text.includes(before.totals));
-  assert.deepEqual(carryEdits(mine, before, before), { text: mine, kept: false }, 'nothing changed, nothing to say');
+  assert.deepEqual(carryEdits(mine, before, before), { text: mine, parts: before, kept: [] }, 'nothing changed, nothing to say');
+});
+
+test('a part left behind stays known as behind until the bill comes back or the letter is reset', () => {
+  const snapshot = createCase('demo-er');
+  const before = partsFor(snapshot);
+  const unticked = partsFor(snapshot, { kept: new Set(['line-4']) });
+  const mine = joinParts(before).replace('1. Repeated charge', '1. You charged me twice');
+  const first = carryEdits(mine, before, unticked);
+  assert.deepEqual(first.kept, ['questions']);
+  // A second change that has nothing to do with the questions must not make the warning go away.
+  const asked = partsFor(snapshot, { kept: new Set(['line-4']), household: { size: 3, income: 4_000_000 } });
+  const second = carryEdits(first.text, first.parts, asked);
+  assert.deepEqual(second.kept, ['questions']);
+  assert(second.text.includes(asked.assistance));
+  // Tick the charge again and their rewritten question fits the bill once more.
+  assert.deepEqual(carryEdits(first.text, first.parts, before), { text: mine, parts: before, kept: [] });
+});
+
+test('a request the reader rewrote is never joined by a second one', () => {
+  const household = { size: 3, income: 4_000_000 };
+  const snapshot = createCase('demo-er');
+  const kept = new Set(['line-4']);
+  const mine = joinParts(partsFor(snapshot, { household })).replace('My household', 'Our household');
+  // Switch the request off, change the bill, switch it on again.
+  let letter = carryEdits(mine, partsFor(snapshot, { household }), partsFor(snapshot));
+  assert.deepEqual(letter.kept, ['assistance']);
+  letter = carryEdits(letter.text, letter.parts, partsFor(snapshot, { kept }));
+  letter = carryEdits(letter.text, letter.parts, partsFor(snapshot, { kept, household }));
+  assert.deepEqual(letter.kept, ['assistance']);
+  assert.equal(letter.text.split('Financial assistance request:').length, 2);
+  assert(letter.text.includes('Our household') && !letter.text.includes('My household'));
 });
