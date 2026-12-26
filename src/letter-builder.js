@@ -2,7 +2,8 @@
 // functions: the same fictional snapshot and audit report always produce
 // byte-identical letter text, populated from the flagged line items.
 import { CATALOG, ENTITY } from './data.js';
-import { usd } from './engine.js';
+import { serviceDays, usd } from './engine.js';
+import { percentText } from './fair-target.js';
 
 export const LETTER_SCHEMA = 'clearbill-letter-v1';
 export const LETTER_DISCLAIMER = 'Educational template generated from fictional data - not legal, medical or billing advice.';
@@ -34,14 +35,81 @@ function lineRow(line) {
   return `   - ${lineLabel(line.id)} / ${line.code}${modifiers} / ${CATALOG[line.code].name} / ${ENTITY[line.entity]} / ${usd(line.billed)}`;
 }
 
-export function buildLetter(snapshot, report) {
+function subject(snapshot) {
+  const days = serviceDays(snapshot);
+  if (!days.length) return 'Itemized bill';
+  const listed = days.length === 1 ? days[0] : `${days.slice(0, -1).join(', ')} and ${days.at(-1)}`;
+  return `Itemized bill for service ${days.length === 1 ? 'date' : 'dates'} ${listed}`;
+}
+
+const TIER_REQUEST = Object.freeze({
+  full: ['Please send the written financial assistance policy and its application, and review this',
+    'account for full charity care under that policy.'],
+  sliding: ['Please send the written financial assistance policy and its application, and review this',
+    'account for a sliding-scale discount under that policy.'],
+  negotiate: ['Please send the written financial assistance policy and tell me about any discount it',
+    'offers at this income. The itemized fair target below is my starting point for a corrected bill.'],
+});
+const TARGET_REASON = Object.freeze({
+  duplicate: 'repeated charge', unbundled: 'already in its paired code', units: 'units above the reference',
+  estimate: 'above the written estimate', network: 'out-of-network, repriced to the benchmark',
+});
+
+function targetReason(row, percent) {
+  if (row.reason) return TARGET_REASON[row.reason];
+  if (row.basis === 'facility') return 'hospital facility fee, no clinician rate';
+  if (row.basis === 'unlisted') return 'no rate in this schedule, kept as billed';
+  return row.above > 0 ? `${percent}% of the ${usd(row.rate)} Medicare rate` : `already within ${percent}% of Medicare`;
+}
+
+// The optional request a reader can switch on: the household's exact share of the 2026 federal poverty guideline and
+// the fair target for every line. Plain text, so the page can add, refresh or remove it without touching other edits.
+export function assistanceBlock({ tier, target }) {
+  const people = tier.size === 1 ? '1 person' : `${tier.size} people`;
+  const percent = `${tier.justOver ? 'just over ' : ''}${percentText(tier)}`;
+  const lines = [
+    'Financial assistance request:',
+    `My household has ${people} and an annual income of ${usd(tier.income)}, which is ${percent} of the`,
+    `2026 federal poverty guideline for that household size (${usd(tier.guideline)}).`,
+    ...TIER_REQUEST[tier.tier],
+    '',
+  ];
+  if (target.rows.length) {
+    lines.push(`Itemized fair target at ${target.percent}% of the Medicare clinician rate, where one applies:`);
+    for (const row of target.rows) {
+      const units = row.units === 1 ? '' : ` x ${row.units}`;
+      lines.push(`   - ${lineLabel(row.id)} / ${row.code}${units} / billed ${usd(row.billed)} / target ${usd(row.target)} (${targetReason(row, target.percent)})`);
+    }
+    lines.push(
+      `Billed total ${usd(target.billed)}. Flagged charges ${usd(target.flagged)}. Above the benchmark ${usd(target.above)}.`,
+      `Fair target total ${usd(target.target)}. Estimated disputable savings ${usd(target.savings)}.`,
+      'These amounts are a starting point for review, measured on billed charges. They are not a',
+      'finding that any charge is wrong.',
+      '',
+    );
+  }
+  // Ends with a blank line, so the letter with the block removed is the letter without it.
+  return `${lines.join('\n')}\n`;
+}
+
+const CLOSING = 'Sincerely,';
+
+// Add, refresh or remove the request inside a letter the reader may have edited. `previous` is the block now in the
+// letter and `next` the one to put there; an empty string means none. Null means their edits touched the block, so it stays.
+export function swapAssistance(text, previous, next) {
+  if (previous) return text.includes(previous) ? text.replace(previous, () => next) : null;
+  const at = text.lastIndexOf(CLOSING);
+  return at < 0 ? `${text.trimEnd()}\n\n${next}` : text.slice(0, at) + next + text.slice(at);
+}
+
+export function buildLetter(snapshot, report, assistance = null) {
   const lines = [
     '[Your name]',
     '[Your mailing address]',
     '[Today\'s date]',
     '',
     'Billing Office',
-    `Re: Itemized bill for service date ${snapshot.lines[0].day} - request for an itemized statement and billing review`,
+    `Re: ${subject(snapshot)} - request for an itemized statement and billing review`,
     '',
     'Dear Billing Office,',
     '',
@@ -83,7 +151,7 @@ export function buildLetter(snapshot, report) {
     '- a corrected itemized statement if any total does not reconcile,',
     '- the written financial assistance policy, eligibility criteria and application.',
     '',
-    'Sincerely,',
+    `${assistance ? assistanceBlock(assistance) : ''}${CLOSING}`,
     '[Your name]',
     '[Account number]',
     '',

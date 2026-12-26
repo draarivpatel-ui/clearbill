@@ -1,7 +1,11 @@
-import { CASES, CATALOG, CONVERSION_1E4, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, LAB_TEST_CODES, LOCALITIES, MODIFIERS, PTP, RULESET, SERVICE_DATES } from './data.js';
+import {
+  CASES, CATALOG, CONVERSION_1E4, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, FACILITY_BILLERS, LAB_TEST_CODES, LOCALITIES, MODIFIERS,
+  OUT_OF_NETWORK_BILLERS, PTP, RULESET, SERVICE_DATES, caseInfo, isCustomId,
+} from './data.js';
 
 export const MAX_CENTS = 100_000_000;
 export const MAX_UNITS = 500;
+export const MAX_LINES = 32;
 const fields = ['billed', 'adjustment', 'allowed', 'deductible', 'coinsurance', 'copay', 'insurer', 'patient'];
 const settings = ['office', 'facility'];
 const practitioners = ['demo-provider', 'demo-lab', 'demo-imaging', 'demo-oono'];
@@ -28,10 +32,18 @@ export function validSelection(id, locality) {
     && typeof locality === 'string' && Object.hasOwn(LOCALITIES, locality);
 }
 
+export const isSelfPay = snapshot => caseInfo(snapshot).coverage === 'Self-pay bill';
+
+// Every service date on the bill, in order. A preset has one; a practice bill can have several, or none yet.
+export const serviceDays = snapshot => [...new Set(snapshot.lines.map(line => line.day))].sort();
+
 export function validateSnapshot(snapshot) {
+  const custom = isCustomId(snapshot?.id);
   assert(record(snapshot, ['id', 'locality', 'lines', 'totals', 'gfe'])
-    && validSelection(snapshot.id, snapshot.locality), 'Expected a known fictional case and locality.');
-  assert(Array.isArray(snapshot.lines) && bounded(snapshot.lines.length, 1, 32), 'Expected 1 to 32 fictional lines.');
+    && (custom ? typeof snapshot.locality === 'string' && Object.hasOwn(LOCALITIES, snapshot.locality)
+      : validSelection(snapshot.id, snapshot.locality)), 'Expected a known fictional case and locality.');
+  // A practice bill may still be blank. A preset never is.
+  assert(Array.isArray(snapshot.lines) && bounded(snapshot.lines.length, custom ? 0 : 1, MAX_LINES), 'Expected 1 to 32 fictional lines.');
   const seen = new Set();
   for (const line of snapshot.lines) {
     assert(record(line, ['id', 'day', 'code', 'entity', 'setting', 'units', 'billed', 'modifiers', 'evidence'])
@@ -50,7 +62,7 @@ export function validateSnapshot(snapshot) {
   assert(record(snapshot.totals, fields) && fields.every(key => cents(snapshot.totals[key])), 'Invalid summary amounts.');
   const { gfe } = snapshot;
   assert(gfe === null || (
-    snapshot.id === 'demo-imaging' && record(gfe, ['entity', 'estimated', 'election', 'estimateBeforeCare', 'initialBill', 'checkedOn'])
+    ['demo-imaging', 'custom-self-pay'].includes(snapshot.id) && record(gfe, ['entity', 'estimated', 'election', 'estimateBeforeCare', 'initialBill', 'checkedOn'])
     && typeof gfe.entity === 'string' && Object.hasOwn(ENTITY, gfe.entity) && cents(gfe.estimated)
     && typeof gfe.election === 'boolean' && typeof gfe.estimateBeforeCare === 'boolean'
     && gfe.initialBill === '2026-10-29' && gfe.checkedOn === '2026-11-10'
@@ -95,7 +107,7 @@ function lineReference(line, locality) {
   return result.available ? {
     unitCents: result.cents,
     lineCents: result.cents * line.units,
-    comparisonOnly: line.entity === 'demo-hospital',
+    comparisonOnly: FACILITY_BILLERS.includes(line.entity),
   } : { unitCents: null, lineCents: null, comparisonOnly: false, reason: result.reason };
 }
 
@@ -244,7 +256,7 @@ function networkFindings(lines, selfPay) {
   if (selfPay) return [];
   const results = [];
   for (const line of lines) {
-    if (line.entity !== 'demo-oono') continue;
+    if (!OUT_OF_NETWORK_BILLERS.includes(line.entity)) continue;
     results.push(finding('out-of-network', 'review', 'Possible surprise out-of-network charge',
       `${ENTITY[line.entity]} billed ${usd(line.billed)} for ${line.code} on ${line.day}. Ask the plan whether federal No Surprises Act protections limit an out-of-network balance for this service, and request the in-network rate in writing.`,
       [line], 'nsa'));
@@ -269,7 +281,7 @@ function reconcile(lines, totals, selfPay) {
 export function audit(snapshot) {
   validateSnapshot(snapshot);
   const { lines, totals, gfe } = snapshot;
-  const selfPay = snapshot.id === 'demo-imaging';
+  const selfPay = isSelfPay(snapshot);
   const balances = reconcile(lines, totals, selfPay);
   const findings = [
     ...repeatedLines(lines),

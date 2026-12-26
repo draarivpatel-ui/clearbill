@@ -40,6 +40,12 @@ export const CATALOG = Object.freeze(Object.fromEntries(Object.entries(catalog).
   ]))), mue: mue && Object.freeze(mue) }),
 ])));
 
+// Display order: visits, imaging, blood tests, procedures, add-ons.
+export const CODE_ORDER = Object.freeze([
+  '99281', '99282', '99283', '99284', '99285', '99213', '71046', '70551', '72148', '74177', '80053', '80048',
+  '80061', '82465', '84478', '83718', '82947', '85025', '36415', '45385', '45380', 'G0514', 'G2211',
+]);
+
 export const LAB_TEST_CODES = Object.freeze(['80048', '80053', '80061', '82465', '82947', '83718', '84478', '85025']);
 export const EVIDENCE = Object.freeze(['none', 'encounter', 'site', 'practitioner', 'nonoverlap', 'repeat-lab']);
 export const DISTINCT_MODIFIERS = Object.freeze(['59', 'XE', 'XS', 'XP', 'XU', '91']);
@@ -50,13 +56,34 @@ export const ENTITY = Object.freeze({
   'demo-lab': 'Billing laboratory',
   'demo-imaging': 'Imaging center',
   'demo-oono': 'Out-of-network provider',
+  'demo-oonh': 'Out-of-network hospital',
 });
+// A hospital line is a facility fee, which the physician schedule does not price; the clinician rate beside it is a comparison only.
+export const FACILITY_BILLERS = Object.freeze(['demo-hospital', 'demo-oonh']);
+export const OUT_OF_NETWORK_BILLERS = Object.freeze(['demo-oono', 'demo-oonh']);
 export const CASES = Object.freeze({
   'demo-er': Object.freeze({ name: 'ER visit', detail: 'Unbundled labs and duplicate charges', setting: 'Emergency care', locality: 'locality-a', coverage: 'Insured EOB' }),
   'demo-imaging': Object.freeze({ name: 'Outpatient imaging', detail: 'Self-pay bill above its written estimate', setting: 'Scheduled imaging', locality: 'locality-b', coverage: 'Self-pay bill' }),
   'demo-clean': Object.freeze({ name: 'Routine follow-up', detail: 'Clean itemized bill control', setting: 'Office care', locality: 'locality-c', coverage: 'Insured EOB' }),
   'demo-surprise': Object.freeze({ name: 'Out-of-network ER & imaging', detail: 'Duplicate facility fee, unbundled pair and a surprise out-of-network charge', setting: 'Emergency care', locality: 'locality-b', coverage: 'Insured EOB' }),
 });
+
+// Practice bills a learner starts blank or clones. They stay outside CASES on purpose: the scenario rail, the
+// sensitivity replay and sealed links only ever handle the four presets.
+export const CUSTOM_CASES = Object.freeze({
+  'custom-insured': Object.freeze({ name: 'Practice bill', detail: 'Built line by line in this browser', coverage: 'Insured EOB' }),
+  'custom-self-pay': Object.freeze({ name: 'Practice bill', detail: 'Built line by line in this browser', coverage: 'Self-pay bill' }),
+});
+const EMERGENCY_CODES = Object.freeze(['99281', '99282', '99283', '99284', '99285']);
+
+export const isCustomId = id => typeof id === 'string' && Object.hasOwn(CUSTOM_CASES, id);
+
+// One lookup for both families. A practice bill takes its care setting from its own lines.
+export function caseInfo({ id, lines = [] }) {
+  if (!isCustomId(id)) return CASES[id];
+  const emergency = lines.some(line => EMERGENCY_CODES.includes(line.code));
+  return { ...CUSTOM_CASES[id], setting: emergency ? 'Emergency care' : 'Scheduled or office care' };
+}
 
 export const SOURCES = Object.freeze({
   mpfs: 'https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files/rvu26d',

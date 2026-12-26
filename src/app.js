@@ -1,4 +1,4 @@
-import { CASES, CATALOG, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, LOCALITIES, SOURCES } from './data.js';
+import { CASES, CATALOG, CODE_ORDER, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, LOCALITIES, SOURCES } from './data.js';
 import { audit, calculateReference, parseDollars, screenFpl, usd } from './engine.js';
 import { canonical, makeBundle, makeCsv, MAX_BUNDLE_BYTES, openSummary, sealSummary, verifyBundle } from './exchange.js';
 import { createCase } from './fixtures.js';
@@ -12,10 +12,6 @@ const all = selector => [...document.querySelectorAll(selector)];
 const state = { view: 'audit', language: 'en', snapshot: createCase('demo-er'), report: null, fragment: null, build: 0, letterBuild: -1 };
 const lab = { api: null, decode: null };
 const reasoning = { api: null };
-const codeOrder = [
-  '99281', '99282', '99283', '99284', '99285', '99213', '71046', '70551', '72148', '74177', '80053', '80048',
-  '80061', '82465', '84478', '83718', '82947', '85025', '36415', '45385', '45380', 'G0514', 'G2211',
-];
 const labels = {
   none: 'No documentation shown', encounter: 'Separate encounter', site: 'Separate site or structure',
   practitioner: 'Separate practitioner', nonoverlap: 'Distinct, nonoverlapping service',
@@ -533,7 +529,7 @@ function initialize() {
     return button;
   }));
   $('locality').replaceChildren(...Object.entries(LOCALITIES).map(([key, value]) => option(key, value.name)));
-  $('ref-code').replaceChildren(...codeOrder.map(code => option(code, `${code} / ${CATALOG[code].name}`)));
+  $('ref-code').replaceChildren(...CODE_ORDER.map(code => option(code, `${code} / ${CATALOG[code].name}`)));
   $('edit-modifier').replaceChildren(option('', 'None'), ...DISTINCT_MODIFIERS.map(mod => option(mod, mod)));
   $('edit-evidence').replaceChildren(...EVIDENCE.map(key => option(key, labels[key])));
   const sources = node('ul');

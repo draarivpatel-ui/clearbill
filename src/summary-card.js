@@ -1,8 +1,8 @@
 // Shareable audit summary card. Pure deterministic functions: the same
 // fictional snapshot and audit report always produce byte-identical
 // Markdown and JSON card text for downloading or sharing.
-import { CASES, LOCALITIES, RULESET } from './data.js';
-import { usd } from './engine.js';
+import { LOCALITIES, RULESET, caseInfo } from './data.js';
+import { serviceDays, usd } from './engine.js';
 import { canonical } from './exchange.js';
 
 export const SUMMARY_SCHEMA = 'clearbill-summary-card-v1';
@@ -16,7 +16,7 @@ const TOTAL_FIELDS = Object.freeze([
 ]);
 
 export function summaryCard(snapshot, report) {
-  const info = CASES[snapshot.id];
+  const info = caseInfo(snapshot);
   return {
     schema: SUMMARY_SCHEMA,
     ruleVersion: RULESET,
@@ -28,7 +28,7 @@ export function summaryCard(snapshot, report) {
       detail: info.detail,
       setting: info.setting,
       coverage: info.coverage,
-      serviceDate: snapshot.lines[0].day,
+      serviceDate: serviceDays(snapshot).join(', ') || 'none',
       locality: LOCALITIES[snapshot.locality].name,
     },
     reviewCount: report.reviewCount,

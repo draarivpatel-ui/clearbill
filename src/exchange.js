@@ -1,4 +1,4 @@
-import { CASES, CATALOG, ENTITY, LOCALITIES, RULESET } from './data.js';
+import { CATALOG, ENTITY, LOCALITIES, RULESET, caseInfo } from './data.js';
 import { audit, validateSnapshot, validSelection } from './engine.js';
 
 export const MAX_BUNDLE_BYTES = 128 * 1024;
@@ -67,7 +67,7 @@ export function makeCsv(snapshot) {
       'modifiers', 'units', 'billed_cents', 'reference_per_unit_cents', 'reference_line_cents', 'reference_scope',
       'finding_codes', 'computed_cents', 'reported_cents', 'result'],
     ...snapshot.lines.map((line, i) => [
-      'line', RULESET, CASES[snapshot.id].name, LOCALITIES[snapshot.locality].name, line.id, line.day, ENTITY[line.entity], line.setting, line.code,
+      'line', RULESET, caseInfo(snapshot).name, LOCALITIES[snapshot.locality].name, line.id, line.day, ENTITY[line.entity], line.setting, line.code,
       CATALOG[line.code].name, line.modifiers.join(' '), line.units, line.billed, references[i].unitCents,
       references[i].lineCents, references[i].comparisonOnly ? 'Professional illustration only; not a facility fee' : references[i].reason || 'Professional reference',
       findings.filter(row => row.lineIds.includes(line.id)).map(row => row.kind).join(' '), '', '', '',

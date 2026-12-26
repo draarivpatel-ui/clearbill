@@ -520,7 +520,7 @@ export const COPY = Object.freeze({
     settings: { office: 'Office/non-facility', facility: 'Facility professional' },
     components: { base: 'Global (base)', 26: 'Professional (26)', TC: 'Technical (TC)' },
     regions: { contiguous: 'Contiguous states and DC', alaska: 'Alaska', hawaii: 'Hawaii' },
-    caseNames: { 'demo-er': 'ER visit', 'demo-imaging': 'Outpatient imaging', 'demo-clean': 'Routine follow-up' },
+    caseNames: { 'demo-er': 'ER visit', 'demo-imaging': 'Outpatient imaging', 'demo-clean': 'Routine follow-up', 'demo-surprise': 'Out-of-network ER & imaging' },
     states: {
       'potential-ppdr': 'Meets both screens', 'below-threshold': 'Below $400', 'outside-window': 'Past 120 days',
       'missing-prerequisites': 'Missing prerequisite', unavailable: 'Unavailable', none: 'None',
@@ -603,7 +603,7 @@ export const COPY = Object.freeze({
     settings: { office: 'Consultorio/no institucional', facility: 'Profesional en institución' },
     components: { base: 'Global (base)', 26: 'Profesional (26)', TC: 'Técnico (TC)' },
     regions: { contiguous: 'Estados contiguos y DC', alaska: 'Alaska', hawaii: 'Hawái' },
-    caseNames: { 'demo-er': 'Visita a urgencias', 'demo-imaging': 'Estudio de imagen ambulatorio', 'demo-clean': 'Consulta de seguimiento' },
+    caseNames: { 'demo-er': 'Visita a urgencias', 'demo-imaging': 'Estudio de imagen ambulatorio', 'demo-clean': 'Consulta de seguimiento', 'demo-surprise': 'Urgencias e imagen fuera de red' },
     states: {
       'potential-ppdr': 'Cumple ambas pantallas', 'below-threshold': 'Bajo $400', 'outside-window': 'Más de 120 días',
       'missing-prerequisites': 'Falta un requisito', unavailable: 'No disponible', none: 'Ninguno',

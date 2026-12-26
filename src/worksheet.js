@@ -1,7 +1,7 @@
 const en = {
   title: 'Itemized bill worksheet',
   practice: 'Fictional practice copy',
-  cases: { 'demo-er': 'ER visit', 'demo-imaging': 'Outpatient imaging', 'demo-clean': 'Routine follow-up', 'demo-surprise': 'Out-of-network ER & imaging' },
+  cases: { 'demo-er': 'ER visit', 'demo-imaging': 'Outpatient imaging', 'demo-clean': 'Routine follow-up', 'demo-surprise': 'Out-of-network ER & imaging', 'custom-insured': 'Practice bill', 'custom-self-pay': 'Practice bill, self-pay' },
   billed: 'Billed charges', patient: 'Patient balance shown', notes: 'Notes and follow-up',
   prepare: 'Before the call',
   documents: 'Gather the itemized bill, explanation of benefits (EOB), receipts and any written good faith estimate. Never send originals or share personal identifiers through ClearBill.',
@@ -24,7 +24,7 @@ const en = {
 const es = {
   title: 'Hoja de trabajo para la factura detallada',
   practice: 'Ejemplo ficticio para practicar',
-  cases: { 'demo-er': 'Visita a urgencias', 'demo-imaging': 'Estudio de imagen ambulatorio', 'demo-clean': 'Consulta de seguimiento', 'demo-surprise': 'Urgencias e imagen fuera de red' },
+  cases: { 'demo-er': 'Visita a urgencias', 'demo-imaging': 'Estudio de imagen ambulatorio', 'demo-clean': 'Consulta de seguimiento', 'demo-surprise': 'Urgencias e imagen fuera de red', 'custom-insured': 'Factura de pr\u00e1ctica', 'custom-self-pay': 'Factura de pr\u00e1ctica, pago por cuenta propia' },
   billed: 'Cargos facturados', patient: 'Saldo indicado para el paciente', notes: 'Notas y seguimiento',
   prepare: 'Antes de llamar',
   documents: 'Re\u00fana la factura detallada, la explicaci\u00f3n de beneficios (EOB), los recibos y cualquier estimaci\u00f3n de buena fe por escrito. No env\u00ede los originales ni comparta datos personales en ClearBill.',

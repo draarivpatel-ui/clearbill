@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { audit } from '../src/engine.js';
+import { createCase } from '../src/fixtures.js';
+import { assistanceBlock, buildLetter, swapAssistance } from '../src/letter-builder.js';
+import { MAX_HOUSEHOLD, TARGETS, charityTier, fairTarget, multipleText, percentText } from '../src/fair-target.js';
+import { addLine, blankBill, cloneBill, duplicateLine, toSnapshot, updateLine } from '../src/composer.js';
+
+const price = (snapshot, percent = 200) => fairTarget(snapshot, audit(snapshot), percent);
+const row = (result, number) => result.rows.find(item => item.id === `line-${number}`);
+const totals = ({ billed, flagged, above, target, savings }) => [billed, flagged, above, target, savings];
+
+test('ER visit at 200% of Medicare, worked by hand', () => {
+  const result = price(createCase('demo-er'));
+  // Flagged: the repeated $120.00 film and the $39.00 glucose test already inside the metabolic panel.
+  // Above: $460.00 - 2 x $123.26, $120.00 - 2 x $10.18 and $116.00 - 2 x $10.18.
+  assert.deepEqual(totals(result), [245300, 12000 + 3900, 21348 + 9964 + 9564, 188524, 56776]);
+  assert.deepEqual(result.rows.map(item => item.target), [148000, 24652, 11800, 0, 2036, 0, 2036]);
+  assert.deepEqual(result.rows.map(item => item.reason), [null, null, null, 'unbundled', null, 'duplicate', null]);
+  assert.deepEqual(result.rows.map(item => item.basis), ['facility', 'benchmark', 'unlisted', 'unlisted', 'benchmark', 'benchmark', 'benchmark']);
+  assert.equal(result.compared, 4);
+  // $567.76 of $2,453.00 is the same share as $69.44 of the $300.00 balance.
+  assert.deepEqual([result.patient, result.patientSavings], [30000, 6944]);
+});
+
+test('every preset at every benchmark', () => {
+  const expected = {
+    'demo-er': [[245300, 15900, 48057, 181343, 63957], [245300, 15900, 40876, 188524, 56776], [245300, 15900, 33695, 195705, 49595]],
+    'demo-imaging': [[112500, 47500, 31437, 33563, 78937], [112500, 47500, 20250, 44750, 67750], [112500, 47500, 9062, 55938, 56562]],
+    'demo-clean': [[21000, 0, 3115, 17885, 3115], [21000, 0, 0, 21000, 0], [21000, 0, 0, 21000, 0]],
+    'demo-surprise': [[947700, 330278, 278254, 339168, 608532], [947700, 320638, 261006, 366056, 581644], [947700, 310997, 243757, 392946, 554754]],
+  };
+  for (const [id, values] of Object.entries(expected)) TARGETS.forEach((percent, i) => assert.deepEqual(totals(price(createCase(id), percent)), values[i], `${id} ${percent}`));
+});
+
+test('the self-pay bill gives back the whole gap over its written estimate first', () => {
+  const result = price(createCase('demo-imaging'));
+  assert.equal(result.flagged, 112500 - 65000);
+  assert.equal(row(result, 1).reason, 'estimate');
+  assert.equal(result.target, 44750, 'two times the $223.75 Medicare rate');
+  assert.equal(result.patientSavings, result.savings, 'a self-pay patient owes the whole bill');
+});
+
+test('a repeated self-pay scan is not questioned again by the estimate gap', () => {
+  // Two scans at $1,125.00 against a $650.00 estimate is a $1,600.00 gap, and $1,125.00 of it is the repeat.
+  const draft = cloneBill(createCase('demo-imaging'));
+  const result = price(toSnapshot(duplicateLine(draft, draft.lines[0].key)));
+  assert.equal(result.billed, 225000);
+  assert.equal(result.flagged, 160000);
+  assert.deepEqual(result.rows.map(item => [item.reason, item.flagged]), [['estimate', 47500], ['duplicate', 112500]]);
+  assert.equal(result.target, 44750);
+});
+
+test('a hospital facility fee or a line with no rate is never priced at zero', () => {
+  const draft = [{ code: '99285', biller: 'hospital', billed: 240000 }, { code: '80061', billed: 8800 }, { code: '99285', biller: 'hospital', network: 'out', billed: 90000, day: '2026-10-21' }]
+    .reduce((bill, line) => addLine(bill, line), blankBill());
+  const result = price(toSnapshot(draft));
+  assert.deepEqual(result.rows.map(item => item.target), [240000, 8800, 90000]);
+  assert.deepEqual(result.rows.map(item => item.multipleTenths), [null, null, null]);
+  assert.equal(result.compared, 0);
+  assert.equal(result.savings, 0);
+});
+
+test('units over the reference come off once, even when the line is also a repeat', () => {
+  // Three films a day is one over the reference of two. $360.00 for three is $120.00 each.
+  const films = addLine(blankBill(), { code: '71046', units: 3, billed: 36000 });
+  const one = price(toSnapshot(films));
+  assert.equal(one.flagged, 12000);
+  assert.equal(row(one, 1).reason, 'units');
+  // Two identical lines of two films: the copy goes as a repeat, which already brings the day back to two.
+  const repeated = addLine(blankBill(), { code: '71046', units: 2, billed: 20000, twice: true });
+  assert.deepEqual(audit(toSnapshot(repeated)).findings.map(item => item.kind).sort(), ['exact-duplicate', 'mue-units']);
+  const both = price(toSnapshot(repeated));
+  assert.equal(both.flagged, 20000);
+  assert.deepEqual(both.rows.map(item => item.reason), [null, 'duplicate']);
+});
+
+test('one line cited by two rules is still questioned only once', () => {
+  // The second code of a pair, billed twice: the copy is a repeat and the first is unbundled. Nothing is counted twice.
+  const draft = [{ code: '80053', billed: 11800 }, { code: '82947', billed: 3900, twice: true }].reduce((bill, line) => addLine(bill, line), blankBill());
+  const result = price(toSnapshot(draft));
+  assert.equal(audit(toSnapshot(draft)).reviewCount, 3);
+  assert.equal(result.flagged, 7800);
+  assert.deepEqual(result.rows.map(item => item.target), [11800, 0, 0]);
+});
+
+test('an out-of-network line is repriced to the benchmark and the rest is flagged', () => {
+  const result = price(createCase('demo-surprise'));
+  assert.equal(row(result, 3).target, 38562, 'two times $192.81');
+  assert.equal(row(result, 3).flagged, 115000 - 38562);
+  assert.equal(row(result, 3).reason, 'network');
+});
+
+test('a charge already within the benchmark keeps its billed amount', () => {
+  const draft = addLine(blankBill('locality-a'), { code: '99284', billed: 20000 });
+  const result = price(toSnapshot(draft));
+  assert.deepEqual([row(result, 1).above, row(result, 1).target], [0, 20000]);
+  assert.equal(row(result, 1).multipleTenths, 16);
+  assert.equal(multipleText(16), '1.6x');
+});
+
+test('editing one line moves the fair target by exactly that line', () => {
+  const draft = cloneBill(createCase('demo-er'));
+  const higher = updateLine(draft, draft.lines[1].key, { billed: 56000 });
+  const before = price(toSnapshot(draft));
+  const after = price(toSnapshot(higher));
+  assert.equal(after.above - before.above, 10000);
+  assert.equal(after.target, before.target);
+});
+
+test('only 150, 200 and 250 percent are offered', () => {
+  const snapshot = createCase('demo-er');
+  for (const percent of [0, 100, 199, 201, 300, '200', NaN]) assert.throws(() => fairTarget(snapshot, audit(snapshot), percent), RangeError);
+  assert.deepEqual(TARGETS, [150, 200, 250]);
+});
+
+// 2026 HHS guidelines, 48 contiguous states and DC, 90 FR notice 2026-00755: $15,960 plus $5,680 per extra person.
+const GUIDELINE = [1596000, 2164000, 2732000, 3300000, 3868000, 4436000, 5004000, 5572000];
+
+test('every household from 1 to 8 crosses 200% and 400% at the exact cent', () => {
+  assert.equal(GUIDELINE.length, MAX_HOUSEHOLD);
+  GUIDELINE.forEach((guideline, index) => {
+    const size = index + 1;
+    const at = income => charityTier({ size, income });
+    assert.equal(at(0).guideline, guideline, `${size} people`);
+    assert.equal(at(0).tier, 'full');
+    assert.equal(at(guideline).percentTenths, 1000);
+    assert.deepEqual([at(guideline * 2).tier, at(guideline * 2).percentTenths, at(guideline * 2).justOver], ['full', 2000, false]);
+    assert.deepEqual([at(guideline * 2 + 1).tier, at(guideline * 2 + 1).percentTenths, at(guideline * 2 + 1).justOver], ['sliding', 2000, true]);
+    assert.deepEqual([at(guideline * 4).tier, at(guideline * 4).justOver], ['sliding', false]);
+    assert.deepEqual([at(guideline * 4 + 1).tier, at(guideline * 4 + 1).justOver], ['negotiate', true]);
+    assert.deepEqual([at(0).freeCare, at(0).sliding], [guideline * 2, guideline * 4]);
+  });
+});
+
+test('Alaska and Hawaii use their own guidelines, and one more person can change the tier', () => {
+  assert.equal(charityTier({ region: 'alaska', size: 3, income: 4000000 }).guideline, 3415000);
+  assert.equal(charityTier({ region: 'hawaii', size: 3, income: 4000000 }).guideline, 3142000);
+  assert.equal(charityTier({ size: 3, income: 6000000 }).tier, 'sliding');
+  assert.equal(charityTier({ size: 4, income: 6000000 }).tier, 'full');
+  assert.equal(percentText(charityTier({ size: 3, income: 4000000 })), '146.4%');
+});
+
+test('household size stays between 1 and 8 and income must be a real amount', () => {
+  for (const size of [0, 9, 1.5, NaN, '3', undefined]) assert.throws(() => charityTier({ size, income: 0 }), RangeError);
+  for (const income of [-1, 0.5, NaN, null, 100_000_001]) assert.throws(() => charityTier({ size: 3, income }), TypeError);
+  assert.throws(() => charityTier({ region: 'guam', size: 3, income: 0 }), TypeError);
+});
+
+const letterFor = (id, household, percent = 200) => {
+  const snapshot = createCase(id);
+  const report = audit(snapshot);
+  const assistance = { tier: charityTier(household), target: fairTarget(snapshot, report, percent) };
+  return { plain: buildLetter(snapshot, report), full: buildLetter(snapshot, report, assistance), block: assistanceBlock(assistance) };
+};
+
+test('switching the request on adds one block and changes nothing else in the letter', () => {
+  const { plain, full, block } = letterFor('demo-er', { size: 3, income: 4000000 });
+  assert.equal(full.replace(block, ''), plain);
+  assert.equal(full.split('Financial assistance request:').length, 2);
+  assert(full.indexOf(block) > full.indexOf('Please also send:') && full.indexOf(block) < full.indexOf('Sincerely,'));
+  assert(!plain.includes('poverty guideline'));
+});
+
+test('the request states the exact percent, guideline and every line of the fair target', () => {
+  const { block } = letterFor('demo-er', { size: 3, income: 4000000 });
+  assert.match(block, /My household has 3 people and an annual income of \$40,000\.00, which is 146\.4% of the\n2026 federal poverty guideline for that household size \(\$27,320\.00\)\./);
+  assert.match(block, /full charity care under that policy/);
+  assert.match(block, /L2 \/ 99284 \/ billed \$460\.00 \/ target \$246\.52 \(200% of the \$123\.26 Medicare rate\)/);
+  assert.match(block, /L4 \/ 82947 \/ billed \$39\.00 \/ target \$0\.00 \(already in its paired code\)/);
+  assert.match(block, /L1 \/ 99284 \/ billed \$1,480\.00 \/ target \$1,480\.00 \(hospital facility fee, no clinician rate\)/);
+  assert.match(block, /Billed total \$2,453\.00\. Flagged charges \$159\.00\. Above the benchmark \$408\.76\./);
+  assert.match(block, /Fair target total \$1,885\.24\. Estimated disputable savings \$567\.76\./);
+  assert.match(block, /not a\nfinding that any charge is wrong/);
+  assert.equal(block.match(/^ {3}- L\d+ /gm).length, 7);
+});
+
+test('the request asks for what the tier supports and never claims approval', () => {
+  const sliding = letterFor('demo-er', { size: 3, income: 8000000 }).block;
+  assert.match(sliding, /292\.8%/);
+  assert.match(sliding, /sliding-scale discount under that policy/);
+  assert.doesNotMatch(sliding, /full charity care/);
+  const negotiate = letterFor('demo-er', { size: 1, income: 9000000 }).block;
+  assert.match(negotiate, /My household has 1 person/);
+  assert.match(negotiate, /563\.9%/);
+  assert.match(negotiate, /starting point for a corrected bill/);
+  assert.doesNotMatch(negotiate, /full charity care|sliding-scale/);
+  const edge = letterFor('demo-er', { size: 3, income: 2732000 * 2 + 1 }).block;
+  assert.match(edge, /just over 200\.0%/);
+  for (const text of [sliding, negotiate, edge]) assert.doesNotMatch(text, /qualif|entitle|guarantee|approved/i);
+});
+
+test('units show in the itemized request, and an empty practice bill asks for the policy alone', () => {
+  const draft = addLine(blankBill(), { code: '71046', units: 6, billed: 72000 });
+  const snapshot = toSnapshot(draft);
+  const block = assistanceBlock({ tier: charityTier({ size: 2, income: 3000000 }), target: price(snapshot) });
+  assert.match(block, /L1 \/ 71046 x 6 \/ billed \$720\.00 \/ target \$\d+\.\d\d \(units above the reference\)/);
+  const empty = assistanceBlock({ tier: charityTier({ size: 2, income: 3000000 }), target: price(toSnapshot(blankBill())) });
+  assert.doesNotMatch(empty, /fair target|Billed total/i);
+  assert.match(empty, /financial assistance policy/);
+});
+
+test('the request can be added, refreshed and removed without touching the reader\'s own edits', () => {
+  const first = letterFor('demo-er', { size: 3, income: 4000000 });
+  const second = letterFor('demo-er', { size: 4, income: 9000000 }, 250);
+  const mine = first.plain.replace('Dear Billing Office,', () => 'Dear Billing Office,\n\nThis costs me $1 & $$ every day.');
+  const added = swapAssistance(mine, '', first.block);
+  assert(added.includes('This costs me $1 & $$ every day.') && added.includes(first.block));
+  assert.equal(swapAssistance(first.plain, '', first.block), first.full);
+  const refreshed = swapAssistance(added, first.block, second.block);
+  assert(refreshed.includes(second.block) && !refreshed.includes(first.block));
+  assert.equal(swapAssistance(refreshed, second.block, ''), mine);
+});
+
+test('a request the reader rewrote is left alone, and a letter with no closing still gets one', () => {
+  const { full, block } = letterFor('demo-er', { size: 3, income: 4000000 });
+  assert.equal(swapAssistance(full.replace('My household', 'Our household'), block, ''), null);
+  assert.equal(swapAssistance('A OLD Z', 'OLD', '$& and $$'), 'A $& and $$ Z', 'the new block is literal text');
+  const short = swapAssistance('Please review my bill.\n', '', block);
+  assert.equal(short, `Please review my bill.\n\n${block}`);
+});

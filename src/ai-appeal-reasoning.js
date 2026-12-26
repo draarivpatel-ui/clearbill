@@ -2,8 +2,8 @@
 // engine for fictional bills. Every trace step is reproducible integer math.
 // No network calls, no remote model: the optional assist adapter only builds a
 // PII-scrubbed request payload the user may carry to their own endpoint.
-import { CASES, CATALOG, ENTITY, LOCALITIES, RULESET } from './data.js';
-import { audit, usd } from './engine.js';
+import { CASES, CATALOG, LOCALITIES, OUT_OF_NETWORK_BILLERS, RULESET, caseInfo } from './data.js';
+import { audit, isSelfPay, serviceDays, usd } from './engine.js';
 import { canonical } from './exchange.js';
 import { createCase } from './fixtures.js';
 import { sha256Hex } from './sensitivity-lab.js';
@@ -103,8 +103,10 @@ function questionedFor(finding, lineById, report, snapshot) {
       const limit = CATALOG[lines[0]?.code]?.mue?.[0];
       if (!limit || totalUnits <= limit) return 0;
       const refUnit = report.references.find(row => row.id === lines[0].id)?.unitCents;
-      const unitPrice = refUnit ?? roundHalfUp(lines.reduce((sum, line) => sum + line.billed, 0) / totalUnits);
-      return (totalUnits - limit) * unitPrice;
+      const charged = lines.reduce((sum, line) => sum + line.billed, 0);
+      const unitPrice = refUnit ?? roundHalfUp(charged / totalUnits);
+      // The excess can never be worth more than the lines charged for it.
+      return Math.min((totalUnits - limit) * unitPrice, charged);
     }
     case 'gfe-threshold':
       return report.estimate?.state === 'potential-ppdr' ? report.estimate.gap : 0;
@@ -139,7 +141,7 @@ export function codingFindings(snapshot, report) {
 
 // Stage 3: explicit coverage-protection decision tree (NSA and GFE branches).
 export function coverageTree(snapshot, report) {
-  const selfPay = CASES[snapshot.id].coverage === 'Self-pay bill';
+  const selfPay = isSelfPay(snapshot);
   const branches = [];
   const push = (id, question, answer, detail) => branches.push({ id, question, answer, detail });
   if (selfPay) {
@@ -172,8 +174,8 @@ export function coverageTree(snapshot, report) {
     return { coverage: 'self-pay', branches, outcome: 'potential-ppdr',
       outcomeReason: 'Every fictional screen passes: written estimate, election, at least $400 over, and inside 120 days. This suggests eligibility review, not a ruling.' };
   }
-  const emergency = CASES[snapshot.id].setting === 'Emergency care';
-  const oonLines = snapshot.lines.filter(line => line.entity === 'demo-oono');
+  const emergency = caseInfo(snapshot).setting === 'Emergency care';
+  const oonLines = snapshot.lines.filter(line => OUT_OF_NETWORK_BILLERS.includes(line.entity));
   const hasOon = oonLines.length > 0;
   const oonTotal = oonLines.reduce((sum, line) => sum + line.billed, 0);
   push('emergency', 'Emergency care setting?', emergency ? 'yes' : 'no',
@@ -260,7 +262,18 @@ export function recoverableRange(snapshot, coding, report = null) {
     for (const id of item.lineIds.slice(1)) duplicateCopies.add(id);
   }
   const copyBilled = id => lineById.get(id)?.billed ?? 0;
-  const exactIndependent = [...duplicateCopies].reduce((sum, id) => sum + copyBilled(id), 0);
+  // Cents of each line that no finding has claimed yet. However many rules cite a line, it is never questioned for more than it charged.
+  const unclaimed = new Map(snapshot.lines.map(line => [line.id, line.billed]));
+  const claim = (lines, amount) => {
+    let left = amount;
+    for (const line of [...lines].reverse()) {
+      const part = Math.min(left, unclaimed.get(line.id));
+      unclaimed.set(line.id, unclaimed.get(line.id) - part);
+      left -= part;
+    }
+    return amount - left;
+  };
+  const exactIndependent = [...duplicateCopies].reduce((sum, id) => sum + claim([lineById.get(id)].filter(Boolean), copyBilled(id)), 0);
   let independent = exactIndependent;
   let strong = exactIndependent;
 
@@ -270,12 +283,10 @@ export function recoverableRange(snapshot, coding, report = null) {
     let amount = item.questionedCents;
     if (item.kind === 'near-duplicate' && lines.length) {
       const minimum = Math.min(...lines.map(line => line.billed));
-      const overlapping = lines.filter(line => duplicateCopies.has(line.id))
-        .reduce((sum, line) => sum + Math.max(0, line.billed - minimum), 0);
-      amount = Math.max(0, amount - overlapping);
+      amount = lines.filter(line => !duplicateCopies.has(line.id))
+        .reduce((sum, line) => sum + claim([line], line.billed - minimum), 0);
     } else if (['ptp-no-exception', 'ptp-modifier-unverified', 'ptp-pair-review'].includes(item.kind)) {
-      const target = lines[lines.length - 1];
-      if (target && duplicateCopies.has(target.id)) amount = 0;
+      amount = claim(lines.slice(-1), amount);
     } else if (item.kind === 'mue-units' && lines.length) {
       const totalUnits = lines.reduce((sum, line) => sum + line.units, 0);
       const limit = CATALOG[lines[0].code]?.mue?.[0];
@@ -288,13 +299,15 @@ export function recoverableRange(snapshot, coding, report = null) {
           .reduce((sum, line) => sum + line.units, 0);
         amount = Math.max(0, totalUnits - duplicateUnits - limit) * refUnit;
       }
+      amount = claim(lines, amount);
     } else if (item.kind === 'gfe-threshold') {
       const scope = new Set(item.lineIds);
       const overlapping = [...duplicateCopies].filter(id => scope.has(id))
         .reduce((sum, id) => sum + copyBilled(id), 0);
-      amount = Math.max(0, amount - overlapping);
+      amount = claim(lines, Math.max(0, amount - overlapping));
       strong += amount;
     } else if (item.kind === 'out-of-network') {
+      amount = claim(lines, amount);
       strong += amount;
     }
     independent += amount;
@@ -316,13 +329,13 @@ export function recoverableRange(snapshot, coding, report = null) {
 }
 
 export function disputeLetter(snapshot, analysis) {
-  const info = CASES[snapshot.id];
+  const info = caseInfo(snapshot);
   const lines = [
     'ClearBill fictional dispute letter - practice copy, not legal or billing advice.',
     `Ruleset ${RULESET}. Fictional case "${info.name}" (${snapshot.id.toUpperCase()}), ${LOCALITIES[snapshot.locality].name}.`,
     '',
     'Billing Office',
-    `Re: Itemized bill dated ${snapshot.lines[0].day} - request for review`,
+    `Re: Itemized bill dated ${serviceDays(snapshot).join(', ') || '[service date]'} - request for review`,
     '',
     'Dear Billing Office,',
     '',
@@ -463,7 +476,7 @@ export function buildAssistPayload(analysis, options = {}) {
   const endpoint = typeof options.endpoint === 'string' ? options.endpoint.trim() : '';
   const model = typeof options.model === 'string' ? options.model.trim().slice(0, 120) : '';
   const summary = {
-    caseName: CASES[analysis.caseId].name,
+    caseName: caseInfo({ id: analysis.caseId }).name,
     locality: LOCALITIES[analysis.locality].name,
     coverage: analysis.tree.coverage,
     outcome: analysis.tree.outcome,
@@ -669,7 +682,7 @@ export function mountReasoningLab(panel) {
         clean ? 'forest' : 'brick', 'figure'],
       ['Protection outcome', analysis.tree.outcome, 'cobalt', 'code'],
       ['Review flags', `${reviewFlags}`, reviewFlags ? 'amber' : 'forest', 'figure'],
-      ['Case', `${CASES[analysis.caseId].name} / ${LOCALITIES[analysis.locality].name}`, 'ink', 'text'],
+      ['Case', `${caseInfo({ id: analysis.caseId }).name} / ${LOCALITIES[analysis.locality].name}`, 'ink', 'text'],
     ];
     for (const [name, value, tone, kind] of entries) {
       const card = el('div', '', 'reason-card');
