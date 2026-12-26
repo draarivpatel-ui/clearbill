@@ -5,6 +5,7 @@ const paths = [
   'index.html', 'styles.css', 'favicon.svg', 'src/app.js', 'src/data.js', 'src/fixtures.js',
   'src/engine.js', 'src/exchange.js', 'src/worksheet.js', 'src/sensitivity-lab.js', 'src/ai-appeal-reasoning.js',
   'src/letter-builder.js', 'src/summary-card.js', 'src/tour.js', 'src/composer.js', 'src/fair-target.js', 'src/i18n.js',
+  'src/composer-view.js', 'src/fair-view.js', 'src/whats-new.js',
 ];
 const urls = new Set(paths.map(path => new URL(path, root).href));
 const assetPaths = new Set(paths.map(path => new URL(path, root).pathname));

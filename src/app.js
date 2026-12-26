@@ -1,31 +1,48 @@
-import { CASES, CATALOG, CODE_ORDER, DISTINCT_MODIFIERS, ENTITY, EVIDENCE, LOCALITIES, SOURCES } from './data.js';
-import { audit, calculateReference, parseDollars, screenFpl, usd } from './engine.js';
+import { CASES, CATALOG, CODE_ORDER, DISTINCT_MODIFIERS, EVIDENCE, LOCALITIES, SOURCES, caseInfo, isCustomId } from './data.js';
+import { audit, calculateReference, isSelfPay, parseDollars, screenFpl, serviceDays, usd } from './engine.js';
 import { canonical, makeBundle, makeCsv, MAX_BUNDLE_BYTES, openSummary, sealSummary, verifyBundle } from './exchange.js';
 import { createCase } from './fixtures.js';
-import { buildLetter } from './letter-builder.js';
+import { mountComposer } from './composer-view.js';
+import { multipleText, percentText } from './fair-target.js';
+import { mountFairTarget } from './fair-view.js';
+import { UI, caseMeta, caseText, codeName, entityName, findingText, localityName, translate } from './i18n.js';
+import { assistanceBlock, buildLetter, swapAssistance } from './letter-builder.js';
 import { summaryJson, summaryMarkdown } from './summary-card.js';
 import { mountTour } from './tour.js';
+import { mountWhatsNew } from './whats-new.js';
 import { COPY, worksheetTopics } from './worksheet.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
-const state = { view: 'audit', language: 'en', snapshot: createCase('demo-er'), report: null, fragment: null, build: 0, letterBuild: -1 };
+const state = {
+  view: 'audit', language: 'en', sheetLanguage: 'en', snapshot: createCase('demo-er'), report: null, fragment: null,
+  build: 0, letterBuild: -1, letterBlock: '', assistance: false, judged: false,
+};
 const lab = { api: null, decode: null };
 const reasoning = { api: null };
-const labels = {
-  none: 'No documentation shown', encounter: 'Separate encounter', site: 'Separate site or structure',
-  practitioner: 'Separate practitioner', nonoverlap: 'Distinct, nonoverlapping service',
-  'repeat-lab': 'Medically necessary repeat laboratory test',
-};
-const billingFields = [
-  ['billed', 'Billed charges'], ['adjustment', 'Contract adjustment'], ['allowed', 'Allowed by this plan or biller'],
-  ['insurer', 'Plan paid'], ['deductible', 'Deductible'], ['coinsurance', 'Coinsurance'], ['copay', 'Copay'], ['patient', 'Patient responsibility'],
-];
-const findingTags = {
-  'exact-duplicate': 'Duplicate', 'near-duplicate': 'Similarity', 'ptp-pair-review': 'Coding pair',
-  'ptp-no-exception': 'Coding pair', 'ptp-modifier-unverified': 'Modifier check', 'ptp-documented-review': 'Documentation',
-  'mue-units': 'Unit limit', 'gfe-threshold': 'Estimate', 'gfe-context': 'Dispute context',
-  'out-of-network': 'Network check',
+let fair = null;
+let composer = null;
+let whatsNew = null;
+const insuredFields = ['billed', 'adjustment', 'allowed', 'insurer', 'deductible', 'coinsurance', 'copay', 'patient'];
+
+const t = (key, values) => translate(state.language, key, values);
+const flags = count => t(count === 1 ? 'flag.one' : 'flag.other');
+
+// A line on screen remembers what it says, so switching language can say it again.
+const spoken = new WeakMap();
+function say(el, key, values = () => ({})) {
+  el.dataset.t = key;
+  spoken.set(el, values);
+  el.textContent = t(key, values());
+}
+function hush(el) {
+  delete el.dataset.t;
+  el.textContent = '';
+}
+const line = (key, values) => {
+  const el = node('p');
+  say(el, key, values);
+  return el;
 };
 
 function node(tag, text = '', className = '') {
@@ -58,7 +75,7 @@ function cell(row, label, content, cls) {
   return td;
 }
 
-function announce(text) { $('announcer').textContent = text; }
+function announce(key, values) { say($('announcer'), key, values); }
 
 let judgeSession = null;
 
@@ -66,17 +83,26 @@ function judgeResultItem(id) {
   const report = audit(createCase(id));
   const matched = report.balances.filter(row => row.matches).length;
   const item = node('li');
-  item.append(
-    node('strong', CASES[id].name),
-    node('span', `${report.reviewCount} review flags; ${matched} of ${report.balances.length} balance checks match.`),
-  );
+  const result = node('span');
+  say(result, 'judge.result', () => ({ flags: report.reviewCount, matched, total: report.balances.length }));
+  item.append(node('strong', caseText(id, state.language).name), result);
   return item;
+}
+
+function judgeResults(...ids) {
+  const list = node('ul', '', 'judge-proof-results');
+  list.append(...ids.map(judgeResultItem));
+  return list;
 }
 
 function setJudgeDemoActive(active) {
   const button = $('judge-demo-run');
-  button.textContent = active ? 'Stop judge demo' : 'Run 30s Judge Demo';
+  say(button, active ? 'judge.stop' : 'judge.run');
   button.setAttribute('aria-pressed', String(active));
+}
+
+function showJudgeResults() {
+  $('judge-demo-proof').replaceChildren(judgeResults('demo-er', 'demo-clean'), line('judge.done'));
 }
 
 function cancelJudgeDemo() {
@@ -84,7 +110,7 @@ function cancelJudgeDemo() {
   judgeSession.cancelled = true;
   judgeSession = null;
   setJudgeDemoActive(false);
-  $('judge-demo-proof').replaceChildren(node('p', 'Demo stopped before completion. Run it again for the full comparison.'));
+  $('judge-demo-proof').replaceChildren(line('judge.stopped'));
 }
 
 function judgePause(session, ms) {
@@ -98,26 +124,20 @@ function runJudgeDemo() {
   }
   const session = { cancelled: false };
   judgeSession = session;
+  state.judged = false;
+  $('judge-proof-card').hidden = false;
   setJudgeDemoActive(true);
   void (async () => {
     try {
-      $('judge-demo-proof').replaceChildren(node('p', 'Checking the fictional ER bill with the real audit engine...'));
+      $('judge-demo-proof').replaceChildren(line('judge.checking'));
       if (!await judgePause(session, 500)) return;
-      const results = node('ul', '', 'judge-proof-results');
-      results.append(judgeResultItem('demo-er'));
-      $('judge-demo-proof').replaceChildren(
-        node('p', 'ER comparison checked. Running the clean control...'),
-        results,
-      );
+      $('judge-demo-proof').replaceChildren(line('judge.er'), judgeResults('demo-er'));
       if (!await judgePause(session, 500)) return;
-      results.append(judgeResultItem('demo-clean'));
-      $('judge-demo-proof').replaceChildren(
-        results,
-        node('p', 'Flags are questions, not confirmed errors or savings. Zero flags does not prove a bill correct.'),
-      );
+      state.judged = true;
+      showJudgeResults();
     } catch {
       if (!session.cancelled) {
-        $('judge-demo-proof').replaceChildren(node('p', 'Demo stopped. Check the audit engine, then try again.'));
+        $('judge-demo-proof').replaceChildren(line('judge.failed'));
       }
     } finally {
       if (judgeSession === session) {
@@ -144,35 +164,85 @@ function showView(view, focus = true) {
 
 function selectCase(id, locality, follow = true) {
   state.snapshot = createCase(id, locality);
-  $('locality').value = state.snapshot.locality;
-  const priced = state.snapshot.lines.find(row => row.entity !== 'demo-hospital' && Object.keys(CATALOG[row.code].rows).length);
-  $('ref-code').value = priced.code;
-  $('ref-setting').value = priced.setting;
-  $('ref-component').value = priced.modifiers.find(modifier => modifier === '26' || modifier === 'TC') || 'base';
   updateEditLines();
-  $('edit-status').textContent = '';
+  hush($('edit-status'));
   render();
+  syncReference();
   if (follow) showView('audit');
 }
 
-function render() {
+// Point the Reference view at the first line of this bill that has a comparable Medicare rate, if it has one.
+function syncReference() {
+  const { lines } = state.snapshot;
+  const index = state.report.references.findIndex(row => row.lineCents !== null && !row.comparisonOnly);
+  if (index < 0) return;
+  $('ref-code').value = lines[index].code;
+  $('ref-setting').value = lines[index].setting;
+  $('ref-component').value = lines[index].modifiers.find(modifier => modifier === '26' || modifier === 'TC') || 'base';
+}
+
+function render({ typing = false } = {}) {
   state.build++;
-  const { snapshot } = state;
-  const info = CASES[snapshot.id];
-  state.report = audit(snapshot);
-  for (const button of all('[data-case]')) button.setAttribute('aria-pressed', String(button.dataset.case === snapshot.id));
-  $('case-title').textContent = info.name;
-  $('case-meta').replaceChildren(...[info.setting, info.coverage, LOCALITIES[snapshot.locality].name].map(value => node('span', value)));
-  $('bill-id').textContent = `${snapshot.id.toUpperCase()} / ${snapshot.lines[0].day}`;
+  state.report = audit(state.snapshot);
   $('share-output').hidden = true;
   $('share-link').value = '';
   $('share-key').value = '';
-  $('export-status').textContent = '';
-  const lines = new Set(state.report.findings.flatMap(row => row.level === 'review' ? row.lineIds : []));
+  hush($('export-status'));
+  paint({ typing });
+  fair.update(state.snapshot, state.report);
+  if (state.view === 'worksheet') renderWorksheet();
+  if (state.view === 'reference') renderReference();
+  if (state.view === 'letter') renderLetter();
+}
+
+// Put the current bill and report on screen. `typing` keeps the ledger inputs in place while one is being edited.
+function paint({ typing = false } = {}) {
+  const { snapshot, language } = state;
+  const custom = isCustomId(snapshot.id);
+  const days = serviceDays(snapshot);
+  $('locality').value = snapshot.locality;
+  for (const button of all('[data-case]')) button.setAttribute('aria-pressed', String(button.dataset.case === snapshot.id));
+  $('practice-open').setAttribute('aria-pressed', String(custom));
+  $('practice-open').querySelector('.case-detail').textContent = t(composer.started ? 'rail.practiceOpen' : 'rail.practiceNew');
+  $('case-title').textContent = custom ? t('rail.practice') : caseText(snapshot.id, language).name;
+  $('case-meta').replaceChildren(...[...caseMeta(snapshot.id, caseInfo(snapshot), language), localityName(snapshot.locality, language)].map(value => node('span', value)));
+  $('bill-id').textContent = `${custom ? t('rail.practice') : snapshot.id} / ${days.join(', ') || t('bill.nodate')}`;
+  for (const id of ['composer', 'composer-form', 'composer-undo', 'composer-blank']) $(id).hidden = !custom;
+  $('customize-bill').hidden = custom;
+  $('edit-details').hidden = custom;
+  $('audit-panel').dataset.practice = String(custom);
+  if (typing) patchLedger();
+  else renderLedger();
+  renderTotals(snapshot);
+  renderFindings();
+}
+
+const flaggedLines = () => new Set(state.report.findings.flatMap(row => row.level === 'review' ? row.lineIds : []));
+
+function referenceNodes(row, ref) {
+  if (ref.lineCents === null) return [t('bill.none')];
+  if (ref.comparisonOnly) return [`${usd(ref.lineCents)}*`];
+  const multiple = multipleText(Math.round((row.billed * 10) / ref.lineCents));
+  const times = node('small', multiple, 'multiple');
+  times.title = t('bill.multiple', { multiple });
+  return [`${usd(ref.lineCents)} `, times];
+}
+
+function renderLedger() {
+  const { snapshot, language } = state;
+  const custom = isCustomId(snapshot.id);
+  if (!snapshot.lines.length) {
+    $('ledger').replaceChildren(node('p', t('bill.empty'), 'ledger-empty'));
+    return;
+  }
+  // A rebuilt row gives focus back to the same control on the same line.
+  const held = document.activeElement?.closest?.('#ledger [data-field]')?.dataset;
+  const flagged = flaggedLines();
+  const manyDays = serviceDays(snapshot).length > 1;
   const table = node('table');
   table.setAttribute('role', 'table');
-  table.setAttribute('aria-label', 'Itemized bill and illustrative Medicare references');
-  const tableFields = ['Service and biller', 'Units', 'Charged', 'PFS ref.'];
+  table.setAttribute('aria-label', t('bill.table'));
+  const tableFields = ['service', 'units', 'charged', 'ref', ...(custom ? ['actions'] : [])].map(key => t(`bill.${key}`));
   const headRow = table.createTHead().insertRow();
   headRow.parentElement.setAttribute('role', 'rowgroup');
   headRow.setAttribute('role', 'row');
@@ -184,35 +254,55 @@ function render() {
   });
   const body = table.createTBody();
   body.setAttribute('role', 'rowgroup');
-  snapshot.lines.forEach((line, i) => {
+  snapshot.lines.forEach((item, i) => {
     const row = body.insertRow();
-    row.setAttribute('role', 'row');
-    row.id = `bill-${line.id}`;
-    row.tabIndex = -1;
-    row.classList.toggle('line-highlight', lines.has(line.id));
-    const desc = node('div', '', 'line-description');
-    desc.append(node('strong', CATALOG[line.code].name), node('small', `${line.id.replace('line-', 'L')} / ${line.code}${line.modifiers.length ? `-${line.modifiers.join('-')}` : ''} / ${ENTITY[line.entity]}`, 'code'));
+    const number = String(i + 1);
     const ref = state.report.references[i];
+    row.setAttribute('role', 'row');
+    row.id = `bill-${item.id}`;
+    row.tabIndex = -1;
+    row.classList.toggle('line-highlight', flagged.has(item.id));
+    const desc = node('div', '', 'line-description');
+    const detail = [item.id.replace('line-', 'L'), `${item.code}${item.modifiers.length ? `-${item.modifiers.join('-')}` : ''}`, entityName(item.entity, language), ...(manyDays ? [item.day] : [])];
+    desc.append(node('strong', codeName(item.code, language)), node('small', detail.join(' / '), 'code'));
     cell(row, tableFields[0], desc);
-    cell(row, tableFields[1], String(line.units), 'money');
-    cell(row, tableFields[2], usd(line.billed), 'money');
-    const rate = cell(row, tableFields[3], ref.lineCents === null ? 'N/A' : `${usd(ref.lineCents)}${ref.comparisonOnly ? '*' : ''}`,
-      ref.lineCents === null ? 'money rate-unavailable' : 'money');
-    if (ref.comparisonOnly) rate.title = 'Professional illustration only, not a hospital facility fee';
+    const draftLine = custom && composer.lineAt(i);
+    const inputs = draftLine && composer.rowInputs(draftLine, number);
+    cell(row, tableFields[1], inputs ? inputs.units : String(item.units), 'money');
+    cell(row, tableFields[2], inputs ? inputs.charge : usd(item.billed), 'money');
+    const rate = cell(row, tableFields[3], '', ref.lineCents === null ? 'money rate-unavailable' : 'money');
+    rate.dataset.reference = '';
+    rate.append(...referenceNodes(item, ref));
+    if (ref.comparisonOnly) rate.title = t('bill.comparison');
+    if (!draftLine) return;
+    cell(row, tableFields[4], composer.rowActions(draftLine, number), 'line-change');
+    if (!composer.isOpen(draftLine.key)) return;
+    const editor = body.insertRow();
+    editor.className = 'line-editor';
+    editor.setAttribute('role', 'row');
+    cell(editor, '', composer.rowEditor(draftLine, number)).colSpan = tableFields.length;
   });
   const wrapper = node('div', '', 'table-wrap');
+  wrapper.dataset.editable = String(custom);
   wrapper.append(table);
-  $('ledger').replaceChildren(wrapper, node('p', '* Medicare clinician-rate illustration, not a hospital facility fee, private plan allowance or savings estimate. N/A means this schedule does not price that line here.', 'ledger-note'));
-  renderTotals(snapshot);
-  renderFindings();
-  if (state.view === 'worksheet') renderWorksheet();
-  if (state.view === 'reference') renderReference();
-  if (state.view === 'letter') renderLetter();
+  $('ledger').replaceChildren(wrapper, node('p', t('bill.note'), 'ledger-note'));
+  if (held) $('ledger').querySelector(`[data-key="${held.key}"][data-field="${held.field}"]`)?.focus();
+}
+
+function patchLedger() {
+  const flagged = flaggedLines();
+  state.snapshot.lines.forEach((item, i) => {
+    const row = $(`bill-${item.id}`);
+    row.classList.toggle('line-highlight', flagged.has(item.id));
+    row.querySelector('[data-reference]').replaceChildren(...referenceNodes(item, state.report.references[i]));
+  });
 }
 
 function renderTotals(snapshot) {
-  const selfPay = snapshot.id === 'demo-imaging';
-  const fields = selfPay ? [['billed', 'Billed charges'], ['adjustment', 'Self-pay adjustment'], ['patient', 'Patient responsibility']] : billingFields;
+  const selfPay = isSelfPay(snapshot);
+  $('settlement').hidden = snapshot.lines.length === 0;
+  const fields = (selfPay ? ['billed', 'adjustment', 'patient'] : insuredFields)
+    .map(key => [key, t(selfPay && key === 'adjustment' ? 'eob.selfAdjustment' : `eob.${key}`)]);
   const balanceRows = fields.map(([key, name]) => {
     const row = node('div', '', key === 'patient' ? 'balance-row balance-final' : 'balance-row');
     row.append(node('dt', name), node('dd', usd(snapshot.totals[key]), 'money'));
@@ -220,12 +310,14 @@ function renderTotals(snapshot) {
   });
   const dl = node('dl', '', 'balances');
   dl.append(...balanceRows);
-  const heading = node('h3', selfPay ? 'Bill summary' : 'Explanation of benefits');
-  const matched = state.report.balances.filter(row => row.matches).length;
-  $('settlement').replaceChildren(heading, dl, node('p', `${matched} of 4 balance checks match.`, 'ledger-note'));
-  if (state.report.estimate) {
-    const { gap, threshold, state: result, elapsed } = state.report.estimate;
-    const note = Number.isInteger(gap) ? `Written estimate ${usd(snapshot.gfe.estimated)}. Same-biller difference ${usd(gap)}. Amount screen ${usd(threshold)}${elapsed === null ? '' : `, initial bill ${elapsed} days old at check`}.` : 'There is no single matching estimate and service date for this biller.';
+  const heading = node('h3', t(selfPay ? 'eob.selfpay' : 'eob.title'));
+  const { balances, estimate } = state.report;
+  $('settlement').replaceChildren(heading, dl, node('p', t('eob.balances', { matched: balances.filter(row => row.matches).length, total: balances.length }), 'ledger-note'));
+  if (estimate) {
+    const { gap, threshold, state: result, elapsed } = estimate;
+    const amounts = { estimate: usd(snapshot.gfe.estimated), gap: Number.isInteger(gap) ? usd(gap) : '', threshold: Number.isInteger(threshold) ? usd(threshold) : '' };
+    const note = !Number.isInteger(gap) ? t('eob.noEstimate')
+      : elapsed === null ? t('eob.estimate', amounts) : t('eob.estimateDays', { ...amounts, days: elapsed });
     const metadata = node('p', note, 'ledger-note');
     metadata.dataset.estimate = result;
     $('settlement').append(metadata);
@@ -266,12 +358,13 @@ function wireEvidenceLinks() {
 function renderFindings() {
   const { findings, reviewCount } = state.report;
   $('finding-count').textContent = String(reviewCount);
-  $('finding-count').setAttribute('aria-label', `${reviewCount} items to review`);
+  $('finding-count').setAttribute('aria-label', t('find.count', { count: reviewCount }));
   $('finding-count').dataset.empty = String(reviewCount === 0);
-  $('review-jump').textContent = `Go to audit findings (${reviewCount} ${reviewCount === 1 ? 'flag' : 'flags'})`;
+  $('review-jump').textContent = t('case.jump', { count: reviewCount, flags: flags(reviewCount) });
   if (!findings.length) {
+    const kind = state.snapshot.lines.length ? 'find.clean' : 'find.blank';
     const clean = node('div', '', 'clean-state');
-    clean.append(node('h3', 'No flags in this example'), node('p', 'The four balance checks match, and the selected coding and duplicate checks found nothing to review. This is not proof that a bill is correct.'));
+    clean.append(node('h3', t(kind)), node('p', t(`${kind}Text`)));
     $('findings').replaceChildren(clean);
     return;
   }
@@ -279,23 +372,25 @@ function renderFindings() {
   list.setAttribute('role', 'list');
   findings.forEach((item, index) => {
     const li = node('li', '', 'finding');
+    const { title, detail } = findingText(item, state.snapshot, state.report, state.language);
     li.dataset.kind = item.kind;
     li.dataset.level = item.level;
     li.dataset.lines = item.lineIds.join(' ');
+    li.tabIndex = -1;
     const mark = node('span', String(index + 1).padStart(2, '0'), 'finding-index');
     mark.setAttribute('aria-hidden', 'true');
     const body = node('div', '', 'finding-body');
-    const tag = findingTags[item.kind] || 'Balance check';
-    body.append(node('h3', item.title), node('span', tag, 'finding-tag'), node('p', item.detail));
+    const tag = t(item.kind.startsWith('math-') ? 'tag.math' : `tag.${item.kind}`);
+    body.append(node('h3', title), node('span', tag, 'finding-tag'), node('p', detail));
     const refs = node('div', '', 'finding-refs');
     for (const id of item.lineIds) {
       const button = node('button', id.replace('line-', 'L'));
       button.type = 'button';
-      button.setAttribute('aria-label', `Go to bill ${id.replace('-', ' ')}`);
+      button.setAttribute('aria-label', t('find.goto', { number: id.replace('line-', '') }));
       button.addEventListener('click', () => focusLine(id));
       refs.append(button);
     }
-    if (item.source) refs.append(link(item.source, 'CMS source'));
+    if (item.source) refs.append(link(item.source, t('find.source')));
     if (refs.childElementCount) body.append(refs);
     li.append(mark, body);
     list.append(li);
@@ -303,33 +398,57 @@ function renderFindings() {
   $('findings').replaceChildren(list);
 }
 
+const glide = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+function bring(id, focusId = id) {
+  $(id).scrollIntoView({ block: 'start', behavior: glide() });
+  $(focusId).focus({ preventScroll: true });
+}
+
+// Trace a finding to its bill lines. Unless `quiet`, also bring the finding itself into view and focus it.
+function showFinding(finding, { quiet = false } = {}) {
+  linkEvidence(finding.lineIds);
+  if (quiet) return;
+  const item = all('#findings .finding').find(el => el.dataset.kind === finding.kind && el.dataset.lines === finding.lineIds.join(' '));
+  item?.scrollIntoView({ block: 'center', behavior: glide() });
+  item?.focus({ preventScroll: true });
+}
+
+function plantOnFreshBill() {
+  showView('audit', false);
+  if (composer.plantNext()) bring('audit-panel', 'case-title');
+}
+
+function customize() {
+  const source = state.snapshot;
+  composer.copy(source, () => (isCustomId(source.id) ? t('rail.practice') : caseText(source.id, state.language).name));
+  bring('audit-panel', 'case-title');
+}
+
 function renderReference() {
   const place = LOCALITIES[state.snapshot.locality];
   const result = calculateReference($('ref-code').value, state.snapshot.locality, $('ref-setting').value, $('ref-component').value);
   const reference = $('reference-result');
   if (!result.available) {
-    reference.replaceChildren(node('h2', 'No reference for this selection'),
-      node('p', result.reason === 'not-listed'
-        ? 'This release has no separately priced row for the selected code and component in this catalog. Many lab services are priced under a different schedule.'
-        : 'CMS marks this setting as not applicable for this component. Select an applicable setting or component.'));
+    reference.replaceChildren(node('h2', t('ref.none')), node('p', t(result.reason === 'not-listed' ? 'ref.notListed' : 'ref.notApplicable')));
     return;
   }
   const metric = node('p', usd(result.cents), 'reference-value');
   const table = node('table', '', 'formula-table');
-  table.setAttribute('aria-label', 'Geographically adjusted relative value components');
+  table.setAttribute('aria-label', t('ref.table'));
   const thead = table.createTHead().insertRow();
-  for (const label of ['Component', 'RVU', 'GPCI', 'Product']) {
+  for (const label of [t('ref.component'), 'RVU', 'GPCI', t('ref.product')]) {
     const th = node('th', label);
     th.scope = 'col';
     thead.append(th);
   }
   const rows = table.createTBody();
-  ['Work', 'Practice expense', 'Malpractice'].forEach((label, i) => {
+  [t('ref.work'), t('ref.practice'), t('ref.malpractice')].forEach((label, i) => {
     const row = rows.insertRow();
     for (const part of [label, (result.rvu[i] / 100).toFixed(2), (result.gpci[i] / 1000).toFixed(3), (result.products[i] / 100000).toFixed(5)]) row.append(node('td', part));
   });
-  reference.replaceChildren(node('h2', 'Illustrative amount per unit'), metric, node('p', `${place.name} / MAC and locality ${place.mac}`), table,
-    node('p', `Sum of product rows multiplied by $${(result.conversion / 10000).toFixed(4)}, then rounded once to cents. October 2026 CMS RVU26D, non-QP conversion factor.`));
+  reference.replaceChildren(node('h2', t('ref.amount')), metric, node('p', t('ref.place', { place: localityName(state.snapshot.locality, state.language), mac: place.mac })), table,
+    node('p', t('ref.math', { conversion: `$${(result.conversion / 10000).toFixed(4)}` })));
 }
 
 function renderFpl() {
@@ -338,17 +457,16 @@ function renderFpl() {
     const income = parseDollars($('fpl-income').value);
     const value = $('fpl-size').valueAsNumber;
     const result = screenFpl($('fpl-region').value, value, income);
-    const hint = result.band === 'at-or-below-200' ? 'At or below the example 200% threshold.'
-      : result.band === 'at-or-below-400' ? 'Between the example 200% and 400% thresholds.' : 'Above the example 400% threshold.';
-    host.replaceChildren(node('p', `${(result.percentTenths / 10).toFixed(1)}% of FPL`, 'reference-value'),
-      node('p', `2026 guideline ${usd(result.guideline)} for this household. ${hint} Ask the hospital about its own criteria.`));
+    const hint = t(result.band === 'at-or-below-200' ? 'ref.below200' : result.band === 'at-or-below-400' ? 'ref.below400' : 'ref.above400');
+    host.replaceChildren(node('p', t('ref.fpl', { percent: percentText(result) }), 'reference-value'),
+      node('p', t('ref.fplText', { guideline: usd(result.guideline), hint })));
   } catch {
-    host.replaceChildren(node('p', 'Enter a household size of 1 to 50 and a fictional annual income up to $1,000,000, without commas.'));
+    host.replaceChildren(node('p', t('ref.fplInvalid')));
   }
 }
 
 function renderWorksheet() {
-  const { snapshot, report, language } = state;
+  const { snapshot, report, sheetLanguage: language } = state;
   const words = COPY[language];
   const meta = node('p', `${words.practice} / ${words.cases[snapshot.id]}`, 'worksheet-meta');
   const summary = node('dl', '', 'worksheet-summary');
@@ -375,23 +493,57 @@ function renderWorksheet() {
 
 function renderLetter(force = false) {
   if (!force && state.letterBuild === state.build) return;
-  $('letter-output').value = buildLetter(state.snapshot, state.report);
+  const assistance = state.assistance ? fair.assistance() : null;
+  $('letter-output').value = buildLetter(state.snapshot, state.report, assistance);
+  state.letterBlock = assistance ? assistanceBlock(assistance) : '';
   state.letterBuild = state.build;
-  $('letter-status').textContent = '';
+  hush($('letter-status'));
+}
+
+// The checkbox and the simulator only ever touch the request itself. Everything else in the letter belongs to the reader.
+function syncAssistance() {
+  for (const box of all('[data-assistance]')) box.checked = state.assistance;
+  if (state.letterBuild !== state.build) return;
+  const next = state.assistance ? assistanceBlock(fair.assistance()) : '';
+  if (next === state.letterBlock) return;
+  const text = swapAssistance($('letter-output').value, state.letterBlock, next);
+  if (text === null) {
+    say($('letter-status'), 'letter.kept');
+    return;
+  }
+  const status = !next ? 'letter.removed' : state.letterBlock ? 'letter.refreshed' : 'letter.added';
+  $('letter-output').value = text;
+  state.letterBlock = next;
+  if (next) revealAssistance();
+  say($('letter-status'), status, () => ({ percent: fair.percentLabel() }));
+}
+
+// Scroll the letter to the assistance request, measured by laying out only the text above it.
+function revealAssistance() {
+  const output = $('letter-output');
+  const text = output.value;
+  const start = text.indexOf(state.letterBlock);
+  if (state.view !== 'letter' || !state.letterBlock || start < 0) return;
+  output.value = text.slice(0, start);
+  const above = output.scrollHeight;
+  output.value = text;
+  output.scrollTop = above - 60;
 }
 
 function updateEditLines() {
   const select = $('edit-line');
-  select.replaceChildren(...state.snapshot.lines.map(line => option(line.id, `${line.id.replace('line-', 'L')} / ${CATALOG[line.code].name} / ${ENTITY[line.entity]}`)));
-  fillEditLine();
+  const chosen = select.value;
+  select.replaceChildren(...state.snapshot.lines.map(item => option(item.id, `${item.id.replace('line-', 'L')} / ${codeName(item.code, state.language)} / ${entityName(item.entity, state.language)}`)));
+  if (state.snapshot.lines.some(item => item.id === chosen)) select.value = chosen;
+  if (select.value) fillEditLine();
 }
 
 function fillEditLine() {
-  const line = state.snapshot.lines.find(row => row.id === $('edit-line').value);
-  $('edit-units').value = line.units;
-  $('edit-charge').value = (line.billed / 100).toFixed(2);
-  $('edit-modifier').value = line.modifiers.find(mod => DISTINCT_MODIFIERS.includes(mod)) || '';
-  $('edit-evidence').value = line.evidence;
+  const item = state.snapshot.lines.find(row => row.id === $('edit-line').value);
+  $('edit-units').value = item.units;
+  $('edit-charge').value = (item.billed / 100).toFixed(2);
+  $('edit-modifier').value = item.modifiers.find(mod => DISTINCT_MODIFIERS.includes(mod)) || '';
+  $('edit-evidence').value = item.evidence;
 }
 
 function editLine(event) {
@@ -408,10 +560,11 @@ function editLine(event) {
     audit(proposed);
     state.snapshot = proposed;
     render();
-    $('edit-status').textContent = `Fictional ${original.id} updated. Reported totals were kept for reconciliation.`;
-    announce(`${state.report.reviewCount} items to review.`);
+    const count = state.report.reviewCount;
+    say($('edit-status'), 'edit.updated', () => ({ line: original.id }));
+    announce('find.count', () => ({ count }));
   } catch {
-    $('edit-status').textContent = 'Enter valid units and an amount in dollars with up to two decimal places, without commas.';
+    say($('edit-status'), 'edit.invalid');
   }
 }
 
@@ -428,32 +581,33 @@ function download(name, content, type) {
   setTimeout(() => URL.revokeObjectURL(url), 20_000);
 }
 
-function exportMessage(message) { $('export-status').textContent = message; }
+function exportMessage(key, values) { say($('export-status'), key, values); }
 
 async function exportJson() {
-  if (!canCrypto()) return exportMessage('Bundle hashing needs HTTPS or localhost.');
+  if (!canCrypto()) return exportMessage('export.hashing');
   const sample = state.snapshot;
   try {
     download(`clearbill-${sample.id}.json`, `${canonical(await makeBundle(sample))}\n`, 'application/json');
-    exportMessage('Audit JSON downloaded. The digest checks integrity, not who created the file.');
-  } catch { exportMessage('Could not build a bundle. Try again in a secure browser.'); }
+    exportMessage('export.jsonDone');
+  } catch { exportMessage('export.jsonFailed'); }
 }
 
 async function checkFile(event) {
   const file = event.target.files?.[0];
   event.target.value = '';
   if (!file) return;
-  if (!canCrypto()) return exportMessage('Bundle replay needs HTTPS or localhost.');
-  if (file.size > MAX_BUNDLE_BYTES) return exportMessage('Choose a fictional audit JSON file under 128 KiB.');
+  if (!canCrypto()) return exportMessage('export.replayNeeds');
+  if (file.size > MAX_BUNDLE_BYTES) return exportMessage('export.tooBig');
   try {
     const result = await verifyBundle(await file.text());
-    exportMessage(result.ok ? `Replay matched. SHA-256 verified. ${result.reviewCount} items to review.` : result.reason);
-  } catch { exportMessage('The file could not be read.'); }
+    exportMessage(result.ok ? 'export.matched' : 'export.mismatch', () => (result.ok ? { count: result.reviewCount } : { reason: result.reason }));
+  } catch { exportMessage('export.unreadable'); }
 }
 
 async function makeShare() {
-  if (!canCrypto()) return exportMessage('Sealing needs HTTPS or localhost.');
+  if (!canCrypto()) return exportMessage('export.sealNeeds');
   const { snapshot, build } = state;
+  if (isCustomId(snapshot.id)) return exportMessage('export.practice');
   try {
     const { fragment, key } = await sealSummary(snapshot.id, snapshot.locality);
     if (build !== state.build) return;
@@ -463,8 +617,8 @@ async function makeShare() {
     $('share-key').value = key;
     $('share-output').hidden = false;
     $('share-link').select();
-    exportMessage('Link sealed. Share the random key separately. Custom line edits stay out of the summary.');
-  } catch { exportMessage('Could not seal a summary.'); }
+    exportMessage('export.sealed');
+  } catch { exportMessage('export.sealFailed'); }
 }
 
 function closeShare() {
@@ -477,7 +631,7 @@ function acceptSealedLink() {
   if (!location.hash.startsWith('#sealed=')) return false;
   state.fragment = location.hash.length <= 520 ? location.hash : '#sealed=invalid';
   history.replaceState(null, '', `${location.pathname}${location.search}`);
-  $('share-open-status').textContent = '';
+  hush($('share-open-status'));
   $('open-key').value = '';
   $('share-open-panel').hidden = false;
   return true;
@@ -486,7 +640,7 @@ function acceptSealedLink() {
 async function receiveShare(event) {
   event.preventDefault();
   if (!canCrypto()) {
-    $('share-open-status').textContent = 'Opening a summary needs HTTPS or localhost.';
+    say($('share-open-status'), 'share.needs');
     return;
   }
   const fragment = state.fragment;
@@ -495,20 +649,130 @@ async function receiveShare(event) {
     if (state.fragment !== fragment) return;
     closeShare();
     selectCase(id, locality);
-    announce('Fictional summary opened.');
-  } catch (error) { if (state.fragment === fragment) $('share-open-status').textContent = error.message; }
+    announce('share.opened');
+  } catch { if (state.fragment === fragment) say($('share-open-status'), 'share.failed'); }
 }
 
+// Everything whose words come from the language but not from the current bill.
+function renderChoices() {
+  const buttons = Object.keys(CASES).map(id => ({ id, ...caseText(id, state.language) }));
+  $('case-list').replaceChildren(...[...buttons, { name: t('rail.practice'), detail: '' }].map(({ id, name, detail }, index) => {
+    const button = node('button', '', 'case-button');
+    button.type = 'button';
+    const number = node('span', String(index + 1).padStart(2, '0'), 'case-index');
+    number.setAttribute('aria-hidden', 'true');
+    const label = node('span');
+    label.append(node('strong', name, 'case-name'), node('span', detail, 'case-detail'));
+    button.append(number, label);
+    if (id) button.dataset.case = id;
+    else button.id = 'practice-open';
+    button.addEventListener('click', () => {
+      if (id) return selectCase(id);
+      composer.open(state.snapshot.locality);
+      showView('audit');
+    });
+    return button;
+  }));
+  const keep = (select, options) => {
+    const { value } = select;
+    select.replaceChildren(...options);
+    if (value) select.value = value;
+  };
+  keep($('locality'), Object.keys(LOCALITIES).map(key => option(key, localityName(key, state.language))));
+  keep($('ref-code'), CODE_ORDER.map(code => option(code, `${code} / ${codeName(code, state.language)}`)));
+  keep($('edit-modifier'), [option('', t('compose.none')), ...DISTINCT_MODIFIERS.map(mod => option(mod, mod))]);
+  keep($('edit-evidence'), EVIDENCE.map(key => option(key, t(`evidence.${key}`))));
+  const sources = node('ul');
+  for (const key of ['mpfs', 'ptp', 'ncciLab', 'ncciSurgery', 'modifiers', 'mue', 'ppdr', 'nsa', 'fpl', 'irs']) {
+    const li = node('li');
+    li.append(link(key, t(`source.${key}`)));
+    sources.append(li);
+  }
+  $('sources').replaceChildren(sources);
+}
+
+// One switch for the whole workbench. The bill, the letter and every edit stay exactly as they are.
+function setLanguage(language) {
+  if (!Object.hasOwn(UI, language)) return;
+  state.language = language;
+  state.sheetLanguage = language;
+  document.documentElement.lang = language;
+  for (const el of all('[data-t]')) say(el, el.dataset.t, spoken.get(el));
+  for (const el of all('[data-t-label]')) el.setAttribute('aria-label', t(el.dataset.tLabel));
+  for (const el of all('[data-t-placeholder]')) el.placeholder = t(el.dataset.tPlaceholder);
+  for (const button of all('[data-ui-language]')) button.setAttribute('aria-pressed', String(button.dataset.uiLanguage === language));
+  renderChoices();
+  paint();
+  if (!isCustomId(state.snapshot.id)) updateEditLines();
+  if (state.judged) showJudgeResults();
+  fair.repaint();
+  composer.repaint();
+  whatsNew.repaint();
+  renderReference();
+  renderFpl();
+  renderWorksheet();
+  lab.api?.setLanguage(language);
+}
+
+// Where each Try it button in What's new goes.
+const tryChange = {
+  bill: () => {
+    showView('audit', false);
+    if (isCustomId(state.snapshot.id)) bring('audit-panel', 'case-title');
+    else customize();
+  },
+  error: plantOnFreshBill,
+  fair: () => {
+    showView('audit', false);
+    bring('fair-target', 'fair-title');
+  },
+  letter: () => {
+    state.assistance = true;
+    syncAssistance();
+    showView('letter');
+    revealAssistance();
+  },
+  network: () => {
+    selectCase('demo-surprise');
+    showFinding(state.report.findings.find(item => item.kind === 'out-of-network'));
+  },
+  language: () => setLanguage(state.language === 'es' ? 'en' : 'es'),
+};
+
 function initialize() {
+  const tools = { $, node, option, t, language: () => state.language };
+  fair = mountFairTarget({ ...tools, cell, onTrace: linkEvidence, onHousehold: syncAssistance });
+  composer = mountComposer({
+    ...tools, say, flags, showFinding,
+    show(snapshot, { typing = false } = {}) {
+      state.snapshot = snapshot;
+      render({ typing });
+      if (!typing) syncReference();
+      return state.report;
+    },
+  });
+  whatsNew = mountWhatsNew($('whats-new'), { node, t, opener: $('whats-new-open'), onTry: name => tryChange[name]() });
   $('judge-demo-run').addEventListener('click', runJudgeDemo);
+  $('hero-plant').addEventListener('click', plantOnFreshBill);
+  $('customize-bill').addEventListener('click', customize);
+  $('meter-adjust').addEventListener('click', () => bring('fair-target', 'fair-title'));
+  $('fair-letter-open').addEventListener('click', () => {
+    showView('letter');
+    revealAssistance();
+  });
+  for (const box of all('[data-assistance]')) box.addEventListener('change', () => {
+    state.assistance = box.checked;
+    syncAssistance();
+  });
+  for (const button of all('[data-ui-language]')) button.addEventListener('click', () => setLanguage(button.dataset.uiLanguage));
   const tour = mountTour($('tour'), {
+    t, language: tools.language,
     returnFocus: $('tour-start'),
     onStep: step => {
       if (step.caseId && step.caseId !== state.snapshot.id) {
         selectCase(step.caseId, undefined, false);
       }
       if (step.target === '[data-view="letter"]') showView('letter', false);
-      else if (step.target === '#export-details') showView('audit', false);
       else showView('audit', false);
     },
   });
@@ -516,42 +780,22 @@ function initialize() {
     showView('audit', false);
     tour.start();
   });
-  $('case-list').replaceChildren(...Object.entries(CASES).map(([id, info], index) => {
-    const button = node('button', '', 'case-button');
-    button.type = 'button';
-    button.dataset.case = id;
-    const number = node('span', String(index + 1).padStart(2, '0'), 'case-index');
-    number.setAttribute('aria-hidden', 'true');
-    const label = node('span');
-    label.append(node('strong', info.name, 'case-name'), node('span', info.detail, 'case-detail'));
-    button.append(number, label);
-    button.addEventListener('click', () => selectCase(id));
-    return button;
-  }));
-  $('locality').replaceChildren(...Object.entries(LOCALITIES).map(([key, value]) => option(key, value.name)));
-  $('ref-code').replaceChildren(...CODE_ORDER.map(code => option(code, `${code} / ${CATALOG[code].name}`)));
-  $('edit-modifier').replaceChildren(option('', 'None'), ...DISTINCT_MODIFIERS.map(mod => option(mod, mod)));
-  $('edit-evidence').replaceChildren(...EVIDENCE.map(key => option(key, labels[key])));
-  const sources = node('ul');
-  for (const [key, name] of [
-    ['mpfs', 'CMS October 2026 relative value files'], ['ptp', 'CMS NCCI PTP edits overview'], ['ncciLab', 'CMS NCCI laboratory policy examples'],
-    ['ncciSurgery', 'CMS surgical modifier example'], ['modifiers', 'CMS NCCI modifier guidance'], ['mue', 'CMS Medicare practitioner MUE tables'],
-    ['ppdr', 'CMS self-pay dispute guidance'], ['nsa', 'CMS No Surprises Act overview'], ['fpl', '2026 HHS poverty guidelines'], ['irs', 'IRS financial assistance policy'],
-  ]) {
-    const li = node('li'); li.append(link(key, name)); sources.append(li);
-  }
-  $('sources').replaceChildren(sources);
+  renderChoices();
   for (const button of all('[data-view]')) button.addEventListener('click', () => showView(button.dataset.view));
   $('worksheet-open').addEventListener('click', () => showView('worksheet'));
   $('letter-open').addEventListener('click', () => showView('letter'));
   $('review-jump').addEventListener('click', () => $('findings-heading').focus());
   wireEvidenceLinks();
   for (const button of all('[data-language]')) button.addEventListener('click', () => {
-    state.language = button.dataset.language;
+    state.sheetLanguage = button.dataset.language;
     renderWorksheet();
   });
   $('print-sheet').addEventListener('click', () => window.print());
   $('locality').addEventListener('change', () => {
+    if (isCustomId(state.snapshot.id)) {
+      composer.setLocality($('locality').value);
+      return;
+    }
     state.snapshot = { ...state.snapshot, locality: $('locality').value };
     render();
   });
@@ -562,34 +806,34 @@ function initialize() {
   $('edit-form').addEventListener('submit', editLine);
   $('edit-reset').addEventListener('click', () => {
     selectCase(state.snapshot.id, state.snapshot.locality, false);
-    $('edit-status').textContent = 'Restored the original fictional charges.';
+    say($('edit-status'), 'edit.restored');
   });
   $('export-csv').addEventListener('click', () => {
     download(`clearbill-${state.snapshot.id}.csv`, makeCsv(state.snapshot), 'text/csv;charset=utf-8');
-    exportMessage('Fictional audit ledger downloaded.');
+    exportMessage('export.csvDone');
   });
   $('export-json').addEventListener('click', exportJson);
   $('export-summary-md').addEventListener('click', () => {
     download(`clearbill-${state.snapshot.id}-summary-card.md`, summaryMarkdown(state.snapshot, state.report), 'text/markdown;charset=utf-8');
-    exportMessage('Markdown summary card downloaded.');
+    exportMessage('export.mdDone');
   });
   $('export-summary-json').addEventListener('click', () => {
     download(`clearbill-${state.snapshot.id}-summary-card.json`, summaryJson(state.snapshot, state.report), 'application/json');
-    exportMessage('JSON summary card downloaded.');
+    exportMessage('export.cardDone');
   });
   $('letter-copy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText($('letter-output').value);
-      $('letter-status').textContent = 'Letter copied to the clipboard.';
+      say($('letter-status'), 'letter.copied');
     } catch {
       $('letter-output').focus();
       $('letter-output').select();
-      $('letter-status').textContent = 'Clipboard blocked by the browser. Select the letter text and copy it manually.';
+      say($('letter-status'), 'letter.blocked');
     }
   });
   $('letter-download').addEventListener('click', () => {
     download(`clearbill-${state.snapshot.id}-letter.txt`, `${$('letter-output').value}\n`, 'text/plain;charset=utf-8');
-    $('letter-status').textContent = 'Letter downloaded as a text file.';
+    say($('letter-status'), 'letter.downloaded');
   });
   $('letter-print').addEventListener('click', () => {
     $('letter-print-mirror').textContent = $('letter-output').value;
@@ -597,11 +841,11 @@ function initialize() {
     document.body.dataset.print = 'letter-tab';
     window.addEventListener('afterprint', () => { document.body.dataset.print = previous; }, { once: true });
     window.print();
-    $('letter-status').textContent = 'Print dialog opened for the letter.';
+    say($('letter-status'), 'letter.printing');
   });
   $('letter-reset').addEventListener('click', () => {
     renderLetter(true);
-    $('letter-status').textContent = 'Letter reset to the generated text.';
+    say($('letter-status'), 'letter.restored');
   });
   $('replay-file').addEventListener('change', checkFile);
   $('share-seal').addEventListener('click', makeShare);
@@ -609,9 +853,11 @@ function initialize() {
   $('discard-share').addEventListener('click', () => { closeShare(); $(titleFor(state.view)).focus(); });
   selectCase('demo-er', undefined, false);
   renderFpl();
+  if (navigator.language?.toLowerCase().startsWith('es')) setLanguage('es');
   acceptSealedLink();
   import('./sensitivity-lab.js').then(module => {
     lab.api = module.mountSensitivityLab($('lab-panel'));
+    lab.api.setLanguage(state.language);
     lab.decode = module.decodeLabHash;
     if (location.hash.startsWith('#cbl=')) {
       if (lab.api.applyState(lab.decode(location.hash))) showView('lab', false);
@@ -642,8 +888,9 @@ function initialize() {
 
 async function offlineReady() {
   const label = $('offline-status');
+  say(label, 'offline.preparing');
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
-    label.textContent = 'Offline setup needs HTTPS or localhost';
+    say(label, 'offline.insecure');
     return;
   }
   try {
@@ -653,12 +900,12 @@ async function offlineReady() {
     if (registration.scope !== new URL('./', location.href).href) throw new Error('Unexpected service worker scope.');
     const update = () => {
       if (!worker.controller) return;
-      label.textContent = 'Offline ready';
+      say(label, 'offline.ready');
       label.dataset.ready = 'true';
     };
     worker.addEventListener('controllerchange', update);
     update();
-  } catch { label.textContent = 'Offline setup could not finish'; }
+  } catch { say(label, 'offline.failed'); }
 }
 
 initialize();

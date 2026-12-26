@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 import { CASES, CATALOG, ENTITY, EVIDENCE, LOCALITIES, caseInfo } from '../src/data.js';
 import { audit } from '../src/engine.js';
 import { createCase } from '../src/fixtures.js';
 import { UI, caseMeta, caseText, codeName, entityName, findingText, localityName, translate } from '../src/i18n.js';
+import { TOUR_STEPS, tourCopy } from '../src/tour.js';
+import { CHANGES, CHECKS, runChecks } from '../src/whats-new.js';
 import { BILLERS, CLASSIC_ERRORS, NETWORKS, SETTINGS, addLine, blankBill, cloneBill, plantError, toSnapshot, updateLine } from '../src/composer.js';
 
 const slots = text => (text.match(/\{\w+\}/g) || []).sort();
@@ -93,4 +96,62 @@ test('every finding reads in Spanish with exactly the amounts, codes and dates o
   }
   assert.deepEqual([...seen].sort(), ['exact-duplicate', 'gfe-context', 'gfe-threshold', 'math-allowed-total', 'math-line-total', 'math-patient-total', 'math-payer-total',
     'mue-units', 'near-duplicate', 'out-of-network', 'ptp-documented-review', 'ptp-modifier-unverified', 'ptp-pair-review']);
+});
+
+const root = new URL('../', import.meta.url);
+const HTML = readFileSync(new URL('index.html', root), 'utf8');
+const decode = text => text.replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(code)).replaceAll('&amp;', '&');
+
+test('the page itself carries the English copy, word for word', () => {
+  const marked = [...HTML.matchAll(/<[a-z0-9]+\b[^>]*\bdata-t="([^"]+)"[^>]*>([^<]*)</g)];
+  assert(marked.length > 90, `${marked.length} marked elements`);
+  assert.equal(marked.length, HTML.match(/\bdata-t="/g).length, 'every marked element holds plain text');
+  for (const [, key, text] of marked) assert.equal(decode(text), UI.en[key], key);
+  for (const [attribute, marker] of [['aria-label', 'data-t-label'], ['placeholder', 'data-t-placeholder']]) {
+    const tags = [...HTML.matchAll(new RegExp(`<[a-z0-9]+\\b[^>]*\\b${marker}="([^"]+)"[^>]*>`, 'g'))];
+    assert(tags.length > 0, marker);
+    for (const [tag, key] of tags) assert.equal(decode(tag.match(new RegExp(`\\b${attribute}="([^"]*)"`))[1]), UI.en[key], key);
+  }
+});
+
+test('every key the code asks for exists, and no copy is left over', () => {
+  const sources = readdirSync(new URL('src/', root)).filter(name => name !== 'i18n.js').map(name => readFileSync(new URL(`src/${name}`, root), 'utf8')).join('\n');
+  const keys = Object.keys(UI.en);
+  const groups = new Set(keys.map(key => key.split('.')[0]));
+  const literal = new Set([...sources.matchAll(/'([a-z]+\.[A-Za-z0-9-]+(?:\.[a-z]+)?)'/g)].map(match => match[1]).filter(key => groups.has(key.split('.')[0]) && !key.endsWith('.js')));
+  for (const [, key] of HTML.matchAll(/\bdata-t(?:-label|-placeholder)?="([^"]+)"/g)) literal.add(key);
+  for (const key of literal) assert(UI.en[key] !== undefined, `${key} is asked for but has no copy`);
+  // Keys the code builds from a list. Each list is the real one, so a new entry without copy fails here too.
+  const built = {
+    evidence: EVIDENCE, network: NETWORKS, place: SETTINGS, biller: Object.keys(BILLERS), plant: Object.keys(CLASSIC_ERRORS),
+    region: ['alaska', 'hawaii'], check: Object.keys(CHECKS), new: CHANGES.flatMap(name => ['area', 'before', 'after'].map(part => `${name}.${part}`)),
+    error: ['code', 'charge', 'units', 'full', 'total', 'modifier', 'other'], meter: ['target', 'above', 'flagged'], bill: ['service', 'units', 'charged', 'ref', 'actions'],
+    tier: ['full', 'sliding', 'negotiate'].flatMap(name => [name, `${name}Short`, `${name}Text`]),
+    why: ['duplicate', 'unbundled', 'units', 'estimate', 'network', 'facility', 'unlisted'],
+    compose: ['service', 'biller', 'network', 'day', 'modifier', 'evidence', 'place'], find: ['cleanText', 'blankText'],
+    eob: ['billed', 'adjustment', 'allowed', 'insurer', 'deductible', 'coinsurance', 'copay', 'patient'],
+    tag: ['exact-duplicate', 'near-duplicate', 'ptp-pair-review', 'ptp-no-exception', 'ptp-modifier-unverified', 'ptp-documented-review', 'mue-units', 'gfe-threshold', 'gfe-context', 'out-of-network'],
+    source: ['mpfs', 'ptp', 'ncciLab', 'ncciSurgery', 'modifiers', 'mue', 'ppdr', 'nsa', 'fpl', 'irs'],
+  };
+  for (const [group, names] of Object.entries(built)) for (const name of names) {
+    assert(UI.en[`${group}.${name}`] !== undefined, `${group}.${name}`);
+    literal.add(`${group}.${name}`);
+  }
+  assert.deepEqual(keys.filter(key => !literal.has(key)), [], 'copy nothing uses');
+});
+
+test('every tour step reads in Spanish', () => {
+  for (const step of TOUR_STEPS) {
+    const spanish = tourCopy(step, 'es');
+    assert(spanish.title && spanish.body && spanish.title !== step.title);
+    assert.doesNotMatch(spanish.title + spanish.body, /[\u2013\u2014]/);
+    assert.deepEqual(tourCopy(step, 'en'), { title: step.title, body: step.body });
+  }
+  assert.match(tourCopy(TOUR_STEPS[0], 'es').body, new RegExp(caseText('demo-surprise', 'es').name));
+});
+
+test('the claims in What is new pass against the shipped code, and a broken claim shows as a failure', () => {
+  assert.deepEqual(runChecks(), Object.keys(CHECKS).map(name => ({ name, pass: true })));
+  const broken = runChecks({ clone: () => false, plant: () => { throw new Error('no'); }, fpl: () => 'yes' });
+  assert.deepEqual(broken.map(row => row.pass), [false, false, false]);
 });

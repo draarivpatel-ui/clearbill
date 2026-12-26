@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
 const read = name => readFileSync(new URL(name, root), 'utf8');
@@ -29,7 +29,7 @@ test('service worker cache is bumped for the current shell', () => {
 
 test('every module the page loads is saved for offline use and allowed by the local server', () => {
   const modules = loadedByPage();
-  assert(modules.includes('src/app.js') && modules.includes('src/fair-target.js') && modules.includes('src/sensitivity-lab.js'));
+  assert(modules.includes('src/app.js') && modules.includes('src/composer.js') && modules.includes('src/sensitivity-lab.js'));
   const saved = listed(worker, 'paths');
   const allowed = listed(read('scripts/serve.mjs'), 'assets');
   for (const name of [...modules, 'index.html', 'styles.css', 'favicon.svg']) {
@@ -37,4 +37,5 @@ test('every module the page loads is saved for offline use and allowed by the lo
     assert(allowed.includes(name), `${name} is missing from the local server`);
   }
   for (const name of saved) assert(existsSync(new URL(name, root)), `${name} is saved but does not exist`);
+  assert.deepEqual(modules, readdirSync(new URL('src/', root)).map(name => `src/${name}`).sort(), 'a module nothing loads is dead weight');
 });

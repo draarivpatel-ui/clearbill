@@ -246,6 +246,10 @@ async function runViewport(cdp, app, scratch, width, height) {
     mark(`${width}x${height} user-edited line items re-analyze with documented evidence`);
 
     if (width === 1440) {
+      // The README quotes this case as it ships, so the picture is taken after the edits above are dropped.
+      await click('[data-case=demo-er]');
+      await click('[data-view=reasoning]');
+      assert.match(await text('#reason-summary'), /\$120\.00 to \$163\.00/);
       await evaluate('scrollTo(0, 0)');
       const { data } = await send('Page.captureScreenshot', { format: 'png', fromSurface: true });
       await writeFile(join(root, 'docs', 'reasoning.png'), Buffer.from(data, 'base64'));

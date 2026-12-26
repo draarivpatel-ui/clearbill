@@ -1,7 +1,9 @@
-// v2 headless Chromium smoke test: scenario switcher, dispute letter builder,
-// guided tour and summary-card exports at desktop (1280x800) and mobile
-// (390x844), with zero console/page errors, zero external requests and zero
-// horizontal overflow. Run: node scripts/v2-smoke.mjs
+// v2 headless Chromium smoke test at desktop (1280x800) and mobile (390x844): the
+// scenario switcher, planted errors, the practice bill composer, the fair target and
+// charity care simulator, the dispute letter, both languages, What's new, the guided
+// tour and the summary card. New features are driven with real pointer and keyboard
+// input. Zero console or page errors, external requests or horizontal overflow.
+// Run: node scripts/v2-smoke.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -9,6 +11,8 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { UI } from '../src/i18n.js';
+import { verifyBundle } from '../src/exchange.js';
 import { serve } from './serve.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -123,6 +127,60 @@ async function runViewport(cdp, app, scratch, width, height) {
   const route = `${app.origin}/clearbill/`;
   const downloads = join(scratch, `downloads-${width}`);
 
+  // Real input: scroll to the control, let the page come to rest, prove the control is what sits under the pointer,
+  // press it, and prove the press reached it. A page that starts moving in between is aimed at again, as a person would.
+  async function press(selector) {
+    const aim = () => evaluate(`(async () => {
+      const el = ${q(selector)};
+      if (!el || el.disabled) return null;
+      const box = el.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > innerHeight) el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const spot = () => { const r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+      const first = spot();
+      for (let look = 0; look < 4; look += 1) {
+        await new Promise(resolve => setTimeout(resolve, 25));
+        const now = spot();
+        if (now.x !== first.x || now.y !== first.y) return null;
+      }
+      if (!el.contains(document.elementFromPoint(first.x, first.y))) return null;
+      window.pressLanded = false;
+      el.addEventListener('click', () => { window.pressLanded = true; }, { capture: true, once: true });
+      return first;
+    })()`);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const point = await waitFor(aim, `clickable ${selector}`);
+      for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) {
+        await send('Input.dispatchMouseEvent', { type, ...point, ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
+      }
+      for (let look = 0; look < 10; look += 1) {
+        if (await evaluate('window.pressLanded')) return;
+        await delay(40);
+      }
+    }
+    throw new Error(`Pressing ${selector} never reached it`);
+  }
+  const keys = { ArrowDown: 40, ArrowUp: 38, Enter: 13, Escape: 27, Tab: 9 };
+  async function key(name) {
+    const event = { key: name, code: name, windowsVirtualKeyCode: keys[name] };
+    await send('Input.dispatchKeyEvent', { type: 'keyDown', ...event, ...(name === 'Enter' ? { text: '\r' } : {}) });
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...event });
+  }
+  // Replace what is in a field the way a person would: click it, select it, type over it.
+  async function type(selector, value) {
+    await press(selector);
+    await evaluate(`${q(selector)}.select()`);
+    if (value) await send('Input.insertText', { text: value });
+    else await evaluate(`(() => { const el = ${q(selector)}; el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  }
+  async function select(selector, value) {
+    await evaluate(`(() => { const el = ${q(selector)}; el.focus(); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    assert.equal(await evaluate(`${q(selector)}?.value`), value, `${selector} offers ${value}`);
+  }
+  const kinds = () => evaluate(`[...document.querySelectorAll('#findings .finding')].map(el => el.dataset.kind)`);
+  const rowCount = () => evaluate(`document.querySelectorAll('#ledger tbody tr:not(.line-editor)').length`);
+  const inView = selector => evaluate(`(() => { const r = ${q(selector)}?.getBoundingClientRect(); return Boolean(r && r.width && r.top >= 0 && r.bottom <= innerHeight); })()`);
+  const settled = async (selector, label) => wait(`(() => { const r = ${q(selector)}?.getBoundingClientRect(); return Boolean(r && r.width && r.top >= 0 && r.top < innerHeight); })()`, `${label} on screen`);
+
   async function fit(label) {
     const { scroll, client } = await evaluate('({scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth})');
     assert(scroll <= client && width - client >= 0 && width - client <= 24,
@@ -133,6 +191,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     await Promise.all(['Page.enable', 'Network.enable', 'Runtime.enable', 'Log.enable'].map(method => send(method)));
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 500 });
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await mkdir(downloads, { recursive: true });
     await cdp.command('Browser.setDownloadBehavior', { behavior: 'allow', browserContextId, downloadPath: downloads });
     await send('Page.navigate', { url: route });
@@ -191,18 +250,25 @@ async function runViewport(cdp, app, scratch, width, height) {
     await click('[data-view=audit]');
     mark(`${width}x${height} letter rebuilds from the selected scenario`);
 
-    // 3. Guided tour: start, step through all four steps, finish; then Esc.
+    // 3. Guided tour: start, step through all six steps, finish; then Esc.
     await click('#tour-start');
     await wait(`!${q('#tour')}.hidden`, 'tour open');
-    assert.equal(await text('#tour-count'), 'Step 1 of 4');
+    assert.equal(await text('#tour-count'), 'Step 1 of 6');
     assert.equal(await text('#tour-title'), 'Pick a fictional bill');
     assert.equal(await evaluate(`document.activeElement.id`), 'tour-title');
     assert.equal(await evaluate(`Boolean(${q('.tour-spotlight')})`), true);
     await fit('tour step 1');
-    for (const [step, title] of [[2, 'Read the audit flags'], [3, 'Open the letter builder'], [4, 'Export or share the audit']]) {
+    const covers = () => evaluate(`(() => {
+      const card = ${q('.tour-card')}.getBoundingClientRect(), target = ${q('.tour-spotlight')}.getBoundingClientRect();
+      return card.left < target.right && target.left < card.right && card.top < target.bottom && target.top < card.bottom;
+    })()`);
+    assert.equal(await covers(), false, 'the first card leaves the bills visible');
+    for (const [step, title] of [[2, 'Read the audit flags'], [3, 'Make the bill your own'], [4, 'Know what to ask for'], [5, 'Open the letter builder'], [6, 'Export or share the audit']]) {
       await click('#tour-next');
-      assert.equal(await text('#tour-count'), `Step ${step} of 4`);
+      assert.equal(await text('#tour-count'), `Step ${step} of 6`);
       assert.equal(await text('#tour-title'), title);
+      assert.equal(await evaluate(`Boolean(${q('.tour-spotlight')})`), true, `step ${step} spotlight`);
+      if (step >= 3 && step <= 5) assert.equal(await covers(), false, `the step ${step} card leaves its target visible`);
       await fit(`tour step ${step}`);
     }
     assert.equal(await text('#tour-next'), 'Finish');
@@ -216,7 +282,7 @@ async function runViewport(cdp, app, scratch, width, height) {
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await wait(`${q('#tour')}.hidden`, 'tour closed by Escape');
     assert.equal(await evaluate('document.activeElement.id'), 'tour-start');
-    mark(`${width}x${height} guided tour: 4 steps, spotlight, finish and Escape both restore focus`);
+    mark(`${width}x${height} guided tour: 6 steps, every target found and left visible, finish and Escape both restore focus`);
 
     // 4. Shareable audit summary card exports (Markdown + JSON).
     await click('#export-details summary');
@@ -246,8 +312,324 @@ async function runViewport(cdp, app, scratch, width, height) {
     await click('[data-language=es]');
     assert.match(await text('#worksheet-title'), /factura detallada/);
     await fit('worksheet');
+    await click('[data-language=en]');
+    assert.match(await text('#worksheet-title'), /itemized/i);
     await click('[data-view=audit]');
     mark(`${width}x${height} worksheet renders the new scenario in English and Spanish`);
+
+    // 6. The first screen's one button: a clean bill with one classic error in it, caught and in view inside three seconds.
+    await evaluate(`${q('.masthead')}.scrollIntoView({ behavior: 'instant' })`);
+    for (const [index, [kind, title]] of [['ptp-pair-review', 'Possible unbundling'], ['exact-duplicate', 'Repeated charge'], ['mue-units', 'Units above the reference'], ['out-of-network', 'Possible surprise out-of-network charge']].entries()) {
+      const started = Date.now();
+      await press('#hero-plant');
+      await wait(`${q('#composer-result .stamp')}?.textContent === 'Caught' && ${q('#composer-result p')}.textContent.startsWith(${JSON.stringify(title)})`, `${kind} caught`);
+      await settled('#composer-result .stamp', 'the stamp');
+      const took = Date.now() - started;
+      assert(took < 3000, `${kind} took ${took} ms`);
+      assert.deepEqual(await kinds(), [kind], 'one mistake, one flag');
+      assert.equal(await text('#finding-count'), '1');
+      assert.equal(await text('#case-title'), 'Practice bill');
+      assert.equal(await evaluate(`${q('[data-part=flagged].meter-part')}.dataset.zero`), 'false', 'the meter shows a flagged slice');
+      if (index) continue;
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('#ledger tr.line-highlight')].map(row => row.id)`), ['bill-line-4', 'bill-line-5']);
+      await fit('planted error');
+    }
+    assert.equal(await inView('#meter .meter-bar'), true, 'the meter is on screen with the stamp');
+    await press('#composer-show');
+    await wait(`document.activeElement.dataset.kind === 'out-of-network'`, 'focus on the flag');
+    await settled('#findings .finding', 'the flag');
+    await press('#composer-undo');
+    assert.equal(await text('#finding-count'), '0', 'Undo takes the planted error back off');
+    assert.equal(await evaluate(`Boolean(${q('.stamp')})`), false);
+    // An error added by hand is compared with the lines already there, so a new line has to start on the bill's own date.
+    assert.equal(await value('#composer-day'), '2026-11-03');
+    await type('#composer-code', '36415');
+    await key('Enter');
+    await type('#composer-charge', '11');
+    await press('#composer-add');
+    assert.deepEqual(await kinds(), ['exact-duplicate'], 'the same blood draw billed again by hand');
+    await press('#composer-undo');
+    assert.equal(await text('#finding-count'), '0');
+    // The timing above ran with the page's real motion. From here on motion is reduced, which every scroll must also respect.
+    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+    mark(`${width}x${height} planted errors: four kinds, one flag each, caught and on screen in under 3 seconds, undone in one press`);
+
+    // 7. Practice bill composer: copy a case, edit it live, add, duplicate, remove, undo.
+    await click('[data-case=demo-er]');
+    await press('#customize-bill');
+    assert.equal(await text('#case-title'), 'Practice bill');
+    assert.equal(await text('#finding-count'), '4', 'an untouched copy audits like the original');
+    assert.equal(await text('.meter-savings strong'), '$567.76');
+    assert.match(await text('#composer-result'), /Copied ER visit\./);
+    assert.equal(await evaluate(`${q('#edit-details')}.hidden && ${q('#customize-bill')}.hidden`), true);
+    await fit('copied bill');
+
+    const charge = '#bill-line-4 [data-field=billed]';
+    await evaluate(`${q(charge)}.dataset.probe = 'same element'`);
+    await type(charge, '$1,039');
+    assert.equal(await evaluate('document.activeElement.dataset.probe'), 'same element', 'the field being typed in is never rebuilt');
+    assert.equal(await value(charge), '$1,039');
+    assert.equal(await text('.meter-billed strong'), '$3,453.00', 'totals follow each keystroke');
+    assert.equal(await text('[data-part=flagged].fair-row .money'), '-$1,159.00');
+    assert.match(await text('#settlement'), /4 of 4 balance checks match/);
+    await type(charge, '');
+    assert.equal(await evaluate(`${q(charge)}.getAttribute('aria-invalid')`), 'true');
+    assert.match(await text('#composer-status'), /Enter a charge from \$0/);
+    assert.equal(await text('.meter-billed strong'), '$3,453.00', 'a half typed amount keeps the last valid bill');
+    await key('Tab');
+    assert.equal(await value(charge), '1,039.00');
+    assert.equal(await evaluate(`${q(charge)}.hasAttribute('aria-invalid')`), false);
+    await press('#composer-undo');
+    assert.equal(await text('.meter-billed strong'), '$2,453.00', 'one Undo takes back the whole edit');
+
+    await type('#bill-line-1 [data-field=units]', '3');
+    assert.equal(await evaluate(`JSON.stringify([...document.querySelectorAll('#findings .finding')].map(el => el.dataset.lines))`), '["line-5 line-6","line-5 line-6 line-7","line-3 line-4","line-5 line-6 line-7"]', 'a facility line has no practitioner unit limit');
+    await type('#bill-line-2 [data-field=units]', '4');
+    assert.equal(await text('#finding-count'), '5', 'units over the reference fire while typing');
+
+    await press('#bill-line-7 [data-field=remove]');
+    assert.equal(await rowCount(), 6);
+    assert.equal(await evaluate(`document.activeElement.getAttribute('aria-label')`), 'Remove line 6', 'focus stays with the lines');
+    assert.match(await text('#composer-status'), /^Line 7 removed\. \d flags?\.$/);
+
+    // Code picker: search by a plain word, choose with the keyboard, see the Medicare rate before adding.
+    await press('#composer-code');
+    assert.equal(await evaluate(`document.querySelectorAll('#composer-codes [role=option]').length`), 23);
+    await send('Input.insertText', { text: 'mri' });
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('#composer-codes [role=option]')].map(el => [...el.children].map(part => part.textContent))`),
+      [['70551', 'Brain MRI without contrast', '$196.03'], ['72148', 'Lower-spine MRI without contrast', '$192.38']]);
+    assert.equal(await inView('#composer-codes'), true, 'the list opens on screen');
+    await fit('open code picker');
+    await key('ArrowDown');
+    assert.equal(await evaluate(`${q('#composer-code')}.getAttribute('aria-activedescendant')`), 'composer-code-72148');
+    await key('Enter');
+    assert.equal(await value('#composer-code'), '72148 Lower-spine MRI without contrast');
+    assert.equal(await evaluate(`${q('#composer-codes')}.hidden`), true);
+    assert.match(await text('#composer-rate'), /^Medicare \$192\.38 per unit\. This charge is 5\.1x\.$/);
+    assert.equal(await rowCount(), 6, 'choosing a code does not add it');
+    await press('#composer-add');
+    assert.equal(await rowCount(), 7);
+    assert.match(await text('#bill-line-7'), /Lower-spine MRI without contrast/);
+    assert.match(await text('#composer-status'), /^Line 7 added\./);
+
+    await type('#composer-code', 'zebra');
+    assert.match(await text('#composer-codes'), /No match/);
+    await press('#composer-add');
+    assert.equal(await rowCount(), 7, 'nothing is added without a service');
+    assert.match(await text('#composer-status'), /Choose a service from the list/);
+    assert.equal(await evaluate('document.activeElement.id'), 'composer-code');
+
+    // Out of network, a facility fee and a doubled line, all from the add form.
+    const before = await text('#finding-count');
+    await type('#composer-code', '36415');
+    await key('Tab');
+    await select('#composer-network', 'out');
+    await press('#composer-facility');
+    await press('#composer-twice');
+    await press('#composer-add');
+    assert.equal(await rowCount(), 9);
+    assert.match(await text('#bill-line-9'), /Out-of-network hospital/);
+    assert.equal(Number(await text('#finding-count')), Number(before) + 3, 'one repeat and two out-of-network flags');
+    assert.equal(await evaluate(`${q('#composer-twice')}.checked`), false);
+    await evaluate(`${q('#composer-facility')}.click(); ${q('#composer-network')}.value = 'in'`);
+
+    // The line editor: documentation softens an unbundled pair into a note, and focus stays put.
+    await press('#bill-line-4 [data-field=edit]');
+    await fit('open line editor');
+    await select('.line-editor [data-field=modifiers]', '91');
+    assert.equal(await evaluate('document.activeElement.dataset.field'), 'modifiers', 'focus survives the redraw');
+    assert((await kinds()).includes('ptp-modifier-unverified'));
+    await select('.line-editor [data-field=evidence]', 'repeat-lab');
+    assert((await kinds()).includes('ptp-documented-review'));
+    await select('.line-editor [data-field=day]', '2026-11-03');
+    assert(!(await kinds()).some(kind => kind.startsWith('ptp-')), 'another date is another visit');
+    assert.match(await text('#bill-id'), /2026-10-08, 2026-11-03/);
+    await press('.line-editor [data-field=duplicate]');
+    assert.equal(await rowCount(), 10);
+    await press('#bill-line-4 [data-field=edit]');
+    assert.equal(await evaluate(`Boolean(${q('.line-editor')})`), false);
+    mark(`${width}x${height} composer: copy, live typing, invalid input, units, code picker by keyboard, add, facility, network, line editor, duplicate, remove, undo`);
+
+    // A practice bill works everywhere a preset does, and is never put in a sealed link.
+    await evaluate(`${q('#export-details')}.open = true`);
+    await press('#export-json');
+    const practice = await waitFor(() => readFile(join(downloads, 'clearbill-custom-insured.json'), 'utf8').catch(() => null), 'practice bundle download');
+    const replay = await verifyBundle(practice);
+    assert.equal(replay.ok, true, replay.reason);
+    assert.equal(String(replay.reviewCount), await text('#finding-count'), 'the bundle replays to the flags on screen');
+    await press('#share-seal');
+    assert.match(await text('#export-status'), /A sealed link carries one of the four built-in cases/);
+    assert.equal(await evaluate(`${q('#share-output')}.hidden`), true);
+    await click('[data-view=worksheet]');
+    assert.match(await text('#worksheet-body'), /Practice bill/);
+    await click('[data-language=es]');
+    assert.match(await text('#worksheet-body'), /Factura de pr\u00e1ctica/);
+    await click('[data-language=en]');
+    const clean = async (panel, label) => assert.doesNotMatch(await evaluate(`${q(panel)}.outerHTML`), /undefined|NaN|\[object/, label);
+    await clean('#worksheet-panel', 'practice worksheet');
+    await click('[data-view=reasoning]');
+    await wait(`${q('#reason-trace')}.childElementCount === 4`, 'AI Lab on a practice bill');
+    await clean('#reasoning-panel', 'AI Lab on a practice bill');
+    await click('[data-view=audit]');
+    await click('[data-case=demo-clean]');
+    assert.equal(await text('#finding-count'), '0');
+    await click('#practice-open');
+    assert.equal(await rowCount(), 10, 'the practice bill waits while you look at a case');
+
+    // Blank bill, everywhere.
+    await press('#composer-blank');
+    assert.equal(await text('#finding-count'), '0');
+    assert.match(await text('#ledger'), /No lines yet/);
+    assert.match(await text('#findings'), /Nothing to check yet/);
+    assert.equal(await text('.meter-savings strong'), '$0.00');
+    await fit('blank bill');
+    for (const view of ['reasoning', 'worksheet', 'letter', 'reference']) {
+      await click(`[data-view=${view}]`);
+      await clean(`[data-panel=${view}]`, `${view} on a blank bill`);
+      assert.doesNotMatch(await value('#letter-output') ?? '', /undefined|NaN/);
+    }
+    await click('[data-view=audit]');
+    await press('[data-plant=surprise]');
+    assert.deepEqual(await kinds(), ['out-of-network']);
+    await press('#composer-undo');
+    await press('#composer-undo');
+    assert.equal(await rowCount(), 10, 'Undo brings the earlier bill back');
+    mark(`${width}x${height} practice bill: replayable bundle, no sealing, worksheet, AI Lab and letter with 0 to 10 lines`);
+
+    // 8. Fair target and charity care on the ER bill, against figures worked out by hand.
+    await click('[data-case=demo-er]');
+    await press('#meter-adjust');
+    await settled('#fair-title', 'the simulator');
+    const figure = name => text(`.fair-row[data-part=${name}] .money`);
+    for (const [percent, savings, target] of [['150', '$639.57', '$1,813.43'], ['250', '$495.95', '$1,957.05'], ['200', '$567.76', '$1,885.24']]) {
+      await press(`#fair-percent [data-percent="${percent}"]`);
+      assert.equal(await figure('savings'), savings, `${percent}% savings`);
+      assert.equal(await figure('target'), target, `${percent}% target`);
+      assert.equal(await text('.meter-savings strong'), savings, 'the meter agrees');
+    }
+    assert.deepEqual([await figure('billed'), await figure('flagged'), await figure('above')], ['$2,453.00', '-$159.00', '-$408.76']);
+    const bars = await evaluate(`Object.fromEntries([...document.querySelectorAll('.fair-row')].filter(row => row.dataset.part !== 'savings').map(row => { const s = row.querySelector('.fair-bar span').style; return [row.dataset.part, [parseFloat(s.left), parseFloat(s.left) + parseFloat(s.width)]]; }))`);
+    assert(Math.abs(bars.target[1] - bars.above[0]) < 0.01 && Math.abs(bars.above[1] - bars.flagged[0]) < 0.01 && Math.abs(bars.flagged[1] - 100) < 0.01, 'the bars meet end to end');
+
+    assert.match(await text('.fpl-value'), /^146\.4% of the 2026 poverty guideline$/);
+    assert.equal(await text('.fpl-tier'), 'Full charity care tier');
+    await press('#fair-more');
+    assert.match(await text('.fpl-value'), /^121\.2%/, '$40,000 for four people');
+    await type('#fair-income', '$90,000');
+    assert.match(await text('.fpl-value'), /^272\.7%/);
+    assert.equal(await text('.fpl-tier'), 'Sliding-scale discount tier');
+    assert.equal(await value('#fair-slider'), '90000');
+    await type('#fair-income', 'lots');
+    assert.match(await text('.fpl-value'), /Enter an income/);
+    await key('Tab');
+    assert.equal(await value('#fair-income'), '90,000');
+    assert.match(await text('.fpl-value'), /^272\.7%/);
+    await evaluate(`(() => { const el = ${q('#fair-slider')}; el.value = 150000; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.equal(await value('#fair-income'), '150,000');
+    assert.equal(await text('.fpl-tier'), 'Benchmark negotiation tier');
+    await select('#fair-region', 'alaska');
+    assert.match(await text('.fpl-value'), /^363\.6%/, 'Alaska has its own guideline');
+    await select('#fair-region', 'contiguous');
+    await type('#fair-size', '9');
+    assert.equal(await evaluate(`${q('#fair-size')}.getAttribute('aria-invalid')`), 'true');
+    await key('Tab');
+    assert.equal(await value('#fair-size'), '4');
+    await press('#fair-fewer');
+    await type('#fair-income', '40000');
+    assert.match(await text('.fpl-value'), /^146\.4%/);
+    await press('#fair-lines summary');
+    assert.equal(await evaluate(`document.querySelectorAll('#fair-lines-table tbody tr').length`), 7);
+    assert.match(await text('#fair-lines-table'), /Already in its paired code/);
+    await fit('simulator');
+    mark(`${width}x${height} fair target at 150, 200 and 250 percent and charity care tiers match hand-worked figures`);
+
+    // 9. The assistance request in the letter: exact numbers in, the reader's own edits untouched.
+    await press('#fair-include');
+    await press('#fair-letter-open');
+    const withRequest = await value('#letter-output');
+    assert.match(withRequest, /which is 146\.4% of the\n2026 federal poverty guideline/);
+    assert.match(withRequest, /Fair target total \$1,885\.24\. Estimated disputable savings \$567\.76\./);
+    assert.equal(await evaluate(`(() => { const el = ${q('#letter-output')}; return el.scrollTop > 0; })()`), true, 'the letter opens at the request');
+    assert.equal(await evaluate(`${q('#letter-include')}.checked`), true);
+    await evaluate(`(() => { const el = ${q('#letter-output')}; el.value = el.value.replace('Dear Billing Office,', 'Dear Ms. Example,'); el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await click('[data-view=audit]');
+    await press('#fair-percent [data-percent="250"]');
+    await click('[data-view=letter]');
+    assert.match(await value('#letter-output'), /Dear Ms\. Example,[\s\S]*Fair target total \$1,957\.05/, 'new figures, same edits');
+    await press('#letter-include');
+    assert.match(await value('#letter-output'), /Dear Ms\. Example,/);
+    assert.doesNotMatch(await value('#letter-output'), /poverty guideline/);
+    assert.match(await text('#letter-status'), /request removed/);
+    await press('#letter-include');
+    assert.match(await text('#letter-status'), /added at 146\.4%/);
+    await evaluate(`(() => { const el = ${q('#letter-output')}; el.value = el.value.replace('My household', 'Our household'); })()`);
+    await press('#letter-include');
+    assert.match(await value('#letter-output'), /Our household/, 'a request the reader rewrote is never overwritten');
+    assert.match(await text('#letter-status'), /You edited the financial assistance request/);
+    await press('#letter-reset');
+    assert.doesNotMatch(await value('#letter-output'), /Our household|poverty guideline/);
+    await fit('letter with request');
+    await click('[data-view=audit]');
+    await press('#fair-percent [data-percent="200"]');
+    mark(`${width}x${height} assistance request: exact percent and figures, live updates, reader edits kept`);
+
+    // 10. One switch puts the whole workbench in Spanish without touching the bill or the letter.
+    await press('#hero-plant');
+    const amounts = () => evaluate(`[...document.querySelectorAll('#meter strong, #fair-math .money, #ledger input, #settlement dd')].map(el => el.value ?? el.textContent)`);
+    const english = await amounts();
+    await select('#composer-day', '2026-10-21');
+    await select('#composer-network', 'out');
+    await press('[data-ui-language=es]');
+    assert.deepEqual([await value('#composer-day'), await value('#composer-network')], ['2026-10-21', 'out'], 'the add form keeps what was chosen');
+    assert.equal(await evaluate('document.documentElement.lang'), 'es');
+    assert.equal(await text('#case-title'), 'Factura de pr\u00e1ctica');
+    assert.equal(await text('.stamp'), 'Detectado');
+    assert.deepEqual(await amounts(), english, 'no amount changes with the language');
+    const leftovers = Object.keys(UI.en).filter(key => UI.en[key] !== UI.es[key] && UI.en[key].length > 3 && !UI.en[key].includes('{')).map(key => UI.en[key]);
+    const showing = panel => evaluate(`(() => {
+      const texts = new Set();
+      const walk = document.createTreeWalker(${q(panel)}, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) if (walk.currentNode.parentElement.closest('[lang=en]') === null) texts.add(walk.currentNode.textContent.trim());
+      for (const el of ${q(panel)}.querySelectorAll('[aria-label]')) if (!el.closest('[lang=en]')) texts.add(el.getAttribute('aria-label'));
+      return [...texts];
+    })()`);
+    for (const view of ['audit', 'reference', 'letter', 'worksheet', 'lab']) {
+      await click(`[data-view=${view}]`);
+      await fit(`Spanish ${view}`);
+      const seen = new Set([...await showing('.masthead'), ...await showing('.judge-demo'), ...await showing('.case-rail'), ...await showing(`[data-panel=${view}]`)]);
+      assert.deepEqual(leftovers.filter(copy => seen.has(copy)), [], `English left in the Spanish ${view} view`);
+    }
+    await click('[data-view=audit]');
+    await press('[data-ui-language=en]');
+    assert.deepEqual(await amounts(), english);
+    assert.equal(await text('.stamp'), 'Caught');
+    mark(`${width}x${height} Spanish switch: five views with no English left over, every amount unchanged`);
+
+    // 11. What's new: it opens, its claims run, and each button goes where it says.
+    await press('#whats-new-open');
+    await wait(`${q('#whats-new')}.open`, 'the dialog');
+    assert.equal(await evaluate('document.activeElement.id'), 'whats-new-title');
+    assert.equal(await evaluate(`${q('#whats-new')}.scrollWidth <= ${q('#whats-new')}.clientWidth`), true);
+    await press('#whats-new-run');
+    assert.match(await text('#whats-new-checks p'), /^7 of 7 checks passed just now/);
+    await key('Escape');
+    await wait(`!${q('#whats-new')}.open`, 'the dialog closed');
+    assert.equal(await evaluate('document.activeElement.id'), 'whats-new-open');
+    for (const [name, arrived] of [
+      ['network', `${q('#case-title')}.textContent === 'Out-of-network ER & imaging' && document.activeElement.dataset.kind === 'out-of-network'`],
+      ['bill', `${q('#case-title')}.textContent === 'Practice bill' && ${q('#finding-count')}.textContent === '3'`],
+      ['error', `Boolean(${q('.stamp')})`],
+      ['fair', `document.activeElement.id === 'fair-title'`],
+      ['letter', `!${q('#letter-panel')}.hidden && ${q('#letter-output')}.value.includes('poverty guideline')`],
+      ['language', `document.documentElement.lang === 'es'`],
+    ]) {
+      await press('#whats-new-open');
+      await press(`[data-try=${name}]`);
+      await wait(`!${q('#whats-new')}.open && ${arrived}`, `What's new, ${name}`);
+    }
+    await press('[data-ui-language=en]');
+    await fit('after What is new');
+    mark(`${width}x${height} What's new: 7 of 7 live checks pass and all six buttons arrive`);
 
     assert.deepEqual(events.console, [], 'Console errors');
     assert.deepEqual(events.page, [], 'Page errors');
@@ -269,6 +651,7 @@ try {
   assert.equal(response.status, 200);
   chrome = spawn(chromeBin, ['--headless=new', '--mute-audio', '--disable-background-networking', '--disable-extensions',
     '--no-first-run', '--no-default-browser-check', '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+    '--disable-backgrounding-occluded-windows',
     `--user-data-dir=${profile}`, '--remote-debugging-port=0', 'about:blank'], { stdio: 'ignore' });
   let exitError;
   chrome.on('error', error => { exitError = error; });
@@ -280,7 +663,11 @@ try {
   socket = new WebSocket(`ws://127.0.0.1:${number}${endpoint}`);
   await once(socket, 'open');
   const cdp = new Session(socket);
-  for (const [width, height] of [[1280, 800], [390, 844]]) await runViewport(cdp, app, scratch, width, height);
+  // Both sizes run side by side, each in its own browser context, so one run reports everything that is wrong at either.
+  const runs = await Promise.allSettled([[1280, 800], [390, 844]].map(([width, height]) => runViewport(cdp, app, scratch, width, height)
+    .catch(error => { throw new Error(`${width}x${height}: ${error.stack || error.message}`); })));
+  const failures = runs.filter(run => run.status === 'rejected').map(run => run.reason.message);
+  if (failures.length) throw new Error(failures.join('\n\n'));
   console.log('v2 smoke test passed at 1280x800 and 390x844');
 } catch (error) {
   console.error(error);

@@ -1127,6 +1127,11 @@ export function mountSensitivityLab(panel) {
   buildSelects();
   applyLanguage();
   return {
+    setLanguage(next) {
+      if (!Object.hasOwn(COPY, next) || next === language) return;
+      language = next;
+      applyLanguage();
+    },
     applyState(next) {
       const normalized = normalizeLabState(next);
       if (!normalized) return false;

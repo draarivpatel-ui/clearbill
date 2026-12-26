@@ -77,6 +77,9 @@ export function parseDollars(value) {
   return cents(result) ? result : null;
 }
 
+// What people type: a dollar sign, thousands commas and stray spaces are fine.
+export const readDollars = value => parseDollars(String(value).replace(/[$,\s]/g, ''));
+
 export function usd(amount) {
   const absolute = Math.abs(amount);
   const whole = String(Math.floor(absolute / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

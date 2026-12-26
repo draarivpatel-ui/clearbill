@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to workbench</a>
+<a class="skip" href="#main" data-t="skip">Skip to workbench</a>
 <header class="masthead">
   <a class="brand" href="./" aria-label="ClearBill home">
     <svg class="brand-mark" viewBox="0 0 32 40" aria-hidden="true" focusable="false">
@@ -31,201 +31,306 @@
     </svg>
     <span class="brand-name">ClearBill</span>
   </a>
-  <nav aria-label="Workbench">
-    <button type="button" data-view="audit" aria-pressed="true">Audit</button>
-    <button type="button" data-view="reference" aria-pressed="false">Reference</button>
-    <button type="button" data-view="worksheet" aria-pressed="false">Worksheet</button>
-    <button type="button" data-view="letter" aria-pressed="false">Letter</button>
-    <button type="button" data-view="lab" aria-pressed="false">Lab</button>
-    <button type="button" data-view="reasoning" aria-pressed="false">AI Lab</button>
+  <nav aria-label="Workbench" data-t-label="nav.label">
+    <button type="button" data-view="audit" aria-pressed="true" data-t="nav.audit">Audit</button>
+    <button type="button" data-view="reference" aria-pressed="false" data-t="nav.reference">Reference</button>
+    <button type="button" data-view="worksheet" aria-pressed="false" data-t="nav.worksheet">Worksheet</button>
+    <button type="button" data-view="letter" aria-pressed="false" data-t="nav.letter">Letter</button>
+    <button type="button" data-view="lab" aria-pressed="false" data-t="nav.lab">Lab</button>
+    <button type="button" data-view="reasoning" aria-pressed="false" data-t="nav.reasoning">AI Lab</button>
   </nav>
+  <div class="language" role="group" aria-label="Language" data-t-label="nav.language">
+    <button type="button" data-ui-language="en" lang="en" aria-label="English" aria-pressed="true">EN</button>
+    <button type="button" data-ui-language="es" lang="es" aria-label="Espa&#241;ol" aria-pressed="false">ES</button>
+  </div>
 </header>
-<p class="safety"><strong>Fictional data only.</strong> Never enter real health information (PHI), SSNs or account numbers.</p>
-<section class="judge-demo" aria-label="Judge demo">
+<p class="safety"><strong data-t="safety.strong">Fictional data only.</strong> <span data-t="safety.rest">Never enter real health information (PHI), SSNs or account numbers.</span></p>
+<section class="judge-demo" aria-label="Start here" data-t-label="hero.label">
   <div class="judge-demo-intro">
-    <p class="judge-problem">Medical bills can balance and still hide duplicate charges; ClearBill shows learners which lines to question.</p>
+    <p class="judge-problem" data-t="hero.problem">A medical bill can add up and still be wrong. Plant an error and watch ClearBill catch it.</p>
     <div class="judge-actions">
-      <button type="button" id="judge-demo-run" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false">Run 30s Judge Demo</button>
-      <button type="button" id="tour-start" class="primary" aria-controls="tour">Take the 60-second tour</button>
+      <button type="button" id="hero-plant" class="primary" data-t="hero.plant">Plant a billing error</button>
+      <button type="button" id="tour-start" class="primary" aria-controls="tour" data-t="hero.tour">Take the 60-second tour</button>
+      <button type="button" id="judge-demo-run" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false" data-t="judge.run">Run 30s Judge Demo</button>
+      <button type="button" id="whats-new-open" aria-haspopup="dialog" data-t="hero.new">What's new in v2</button>
     </div>
   </div>
-  <div class="judge-proof-card">
-    <h2>Live demo proof</h2>
-    <p id="judge-demo-scope">Fictional ER and clean-control comparison. Your current bill and edits stay unchanged.</p>
-    <div id="judge-demo-proof" role="status" aria-live="polite" aria-atomic="true">
-      <p>Run the demo to compute review flags and balance checks.</p>
-    </div>
+  <div class="judge-proof-card" id="judge-proof-card" hidden>
+    <h2 data-t="judge.title">Live demo proof</h2>
+    <div id="judge-demo-proof" role="status" aria-live="polite" aria-atomic="true"></div>
+    <p id="judge-demo-scope" data-t="judge.scope">Fictional ER and clean-control comparison. Your current bill and edits stay unchanged.</p>
   </div>
 </section>
 <main id="main" tabindex="-1" class="desk">
-  <aside class="case-rail" aria-label="Fictional scenarios">
-    <h2>Find a bill</h2>
+  <aside class="case-rail" aria-label="Fictional scenarios" data-t-label="rail.label">
+    <h2 data-t="rail.title">Find a bill</h2>
     <div id="case-list" class="case-list"></div>
     <div class="locality">
-      <label for="locality">Medicare locality</label>
+      <label for="locality" data-t="rail.locality">Medicare locality</label>
       <select id="locality"></select>
     </div>
     <p id="offline-status" role="status" class="offline-status">Preparing offline access</p>
     <div class="rail-note">
-      <p>Every case is invented. Rates come from a fixed Medicare snapshot: RVU26D relative values, selected NCCI edits and 2026 poverty guidelines. Edition clearbill-2026q4-v2.</p>
+      <p data-t="rail.note">Every case is invented. Rates come from a fixed Medicare snapshot: RVU26D relative values, selected NCCI edits and 2026 poverty guidelines. Edition clearbill-2026q4-v2.</p>
     </div>
   </aside>
   <div class="work-region">
     <section id="share-open-panel" class="share-open" hidden aria-labelledby="share-open-title">
-      <h2 id="share-open-title">Open a fictional summary</h2>
+      <h2 id="share-open-title" data-t="share.title">Open a fictional summary</h2>
       <form id="share-open-form">
-        <label for="open-key">Separate share key</label>
+        <label for="open-key" data-t="share.key">Separate share key</label>
         <input id="open-key" type="text" autocomplete="off" required maxlength="43">
-        <button type="submit">Open summary</button>
-        <button type="button" id="discard-share">Dismiss</button>
+        <button type="submit" data-t="share.open">Open summary</button>
+        <button type="button" id="discard-share" data-t="share.dismiss">Dismiss</button>
       </form>
       <p id="share-open-status" role="status"></p>
     </section>
     <section data-panel="audit" id="audit-panel" aria-labelledby="case-title">
       <div class="case-header">
-        <h1 id="case-title" tabindex="-1"></h1>
+        <div class="case-heading">
+          <h1 id="case-title" tabindex="-1"></h1>
+          <div class="case-actions">
+            <button type="button" id="customize-bill" data-t="case.customize">Customize this bill</button>
+            <button type="button" id="composer-undo" data-t="compose.undo" disabled hidden>Undo</button>
+            <button type="button" id="composer-blank" data-t="compose.blank" hidden>Start blank</button>
+          </div>
+        </div>
         <div id="case-meta" class="case-meta"></div>
-        <button type="button" id="review-jump" class="review-jump">Go to audit findings</button>
+        <div id="meter" class="meter">
+          <div class="meter-links">
+            <button type="button" id="meter-adjust" class="meter-adjust" data-t="meter.adjust">Set the fair target</button>
+            <button type="button" id="review-jump" class="review-jump">Go to audit findings</button>
+          </div>
+        </div>
       </div>
+      <section id="composer" class="composer" aria-labelledby="plant-title" hidden>
+        <div class="composer-bar">
+          <h2 id="plant-title" tabindex="-1" data-t="compose.plant">Plant a classic error</h2>
+          <div class="plant" role="group" aria-labelledby="plant-title">
+            <button type="button" data-plant="unbundled" data-t="plant.unbundled">Unbundled pair</button>
+            <button type="button" data-plant="duplicate" data-t="plant.duplicate">Charged twice</button>
+            <button type="button" data-plant="units" data-t="plant.units">Too many units</button>
+            <button type="button" data-plant="surprise" data-t="plant.surprise">Surprise out-of-network</button>
+          </div>
+        </div>
+        <div id="composer-result" class="composer-result" role="status"></div>
+      </section>
       <div class="audit-grid">
         <section class="receipt" aria-labelledby="ledger-heading">
           <div class="receipt-head">
-            <h2 id="ledger-heading">Itemized bill</h2>
+            <h2 id="ledger-heading" data-t="bill.title">Itemized bill</h2>
             <span id="bill-id"></span>
           </div>
           <div id="ledger"></div>
+          <form id="composer-form" class="composer-form" novalidate hidden>
+            <h3 id="composer-title" data-t="compose.title">Add a line</h3>
+            <div class="field field-code">
+              <label for="composer-code" data-t="compose.service">Service</label>
+              <div class="combo">
+                <input id="composer-code" type="text" role="combobox" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" aria-autocomplete="list" aria-expanded="false" aria-controls="composer-codes" placeholder="Code or name" data-t-placeholder="compose.search">
+                <ul id="composer-codes" class="combo-list" role="listbox" aria-label="Services" data-t-label="compose.codes" hidden></ul>
+              </div>
+            </div>
+            <div class="field field-num">
+              <label for="composer-charge" data-t="compose.charge">Charge per line</label>
+              <input id="composer-charge" type="text" inputmode="decimal" autocomplete="off" maxlength="14">
+            </div>
+            <div class="field field-units">
+              <label for="composer-units" data-t="compose.units">Units</label>
+              <input id="composer-units" type="number" min="1" max="500" step="1" value="1">
+            </div>
+            <div class="field">
+              <label for="composer-day" data-t="compose.day">Service date</label>
+              <select id="composer-day"></select>
+            </div>
+            <div class="field">
+              <label for="composer-network" data-t="compose.network">Network</label>
+              <select id="composer-network"></select>
+            </div>
+            <output id="composer-rate" class="composer-rate" for="composer-code composer-charge composer-units"></output>
+            <div class="composer-actions">
+              <label class="check"><input type="checkbox" id="composer-facility"> <span data-t="compose.facility">Hospital facility fee</span></label>
+              <label class="check"><input type="checkbox" id="composer-twice"> <span data-t="compose.twice">Bill it twice</span></label>
+              <button type="submit" id="composer-add" class="primary" data-t="compose.add">Add line</button>
+            </div>
+            <p id="composer-status" class="composer-status" role="status"></p>
+          </form>
           <div id="settlement" class="settlement"></div>
         </section>
         <section class="review" aria-labelledby="findings-heading">
           <div class="review-head">
-            <h2 id="findings-heading" tabindex="-1">Audit findings</h2>
+            <h2 id="findings-heading" tabindex="-1" data-t="find.title">Audit findings</h2>
             <span id="finding-count" class="count"></span>
           </div>
           <div id="findings"></div>
-          <p class="review-note">A flag is a question to ask, not a denial or proof of error.</p>
+          <p class="review-note" data-t="find.note">A flag is a question to ask, not a denial or proof of error.</p>
           <div class="review-actions">
-            <button type="button" class="primary" id="worksheet-open">Open dispute worksheet</button>
-            <button type="button" id="letter-open">Build dispute letter</button>
+            <button type="button" class="primary" id="worksheet-open" data-t="find.worksheet">Open dispute worksheet</button>
+            <button type="button" id="letter-open" data-t="find.letter">Build dispute letter</button>
           </div>
         </section>
       </div>
+      <section id="fair-target" class="fair" aria-labelledby="fair-title">
+        <h2 id="fair-title" tabindex="-1" data-t="fair.title">Fair target and charity care</h2>
+        <div class="fair-grid">
+          <div class="fair-sheet">
+            <div class="field">
+              <span class="field-label" id="fair-percent-label" data-t="fair.percent">Fair target benchmark</span>
+              <div class="segmented" role="group" aria-labelledby="fair-percent-label" id="fair-percent"></div>
+            </div>
+            <div id="fair-math"></div>
+            <div class="fair-letter">
+              <label class="check"><input type="checkbox" id="fair-include" data-assistance> <span data-t="fair.include">Include 2026 FPL Financial Assistance request in Dispute Letter</span></label>
+              <button type="button" id="fair-letter-open" data-t="fair.open">Open dispute letter</button>
+            </div>
+          </div>
+          <form id="fair-form" class="fair-sheet" novalidate>
+            <div class="fair-household">
+              <div class="field">
+                <label for="fair-size" data-t="fair.size">Household size</label>
+                <div class="stepper">
+                  <button type="button" id="fair-fewer" aria-label="One person fewer" data-t-label="fair.fewer"></button>
+                  <input id="fair-size" type="number" min="1" max="8" step="1" value="3">
+                  <button type="button" id="fair-more" aria-label="One person more" data-t-label="fair.more"></button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="fair-region" data-t="fair.region">Region</label>
+                <select id="fair-region"></select>
+              </div>
+              <div class="field field-income">
+                <label for="fair-income" data-t="fair.income">Annual household income</label>
+                <input id="fair-income" type="text" inputmode="decimal" autocomplete="off" maxlength="14" value="40,000">
+                <input id="fair-slider" type="range" min="0" max="200000" step="500" value="40000" aria-label="Annual household income, slider" data-t-label="fair.slider">
+              </div>
+            </div>
+            <div id="fair-scale" aria-live="polite"></div>
+          </form>
+        </div>
+        <details class="tool-detail" id="fair-lines">
+          <summary data-t="fair.lines">How each line was priced</summary>
+          <div id="fair-lines-table"></div>
+        </details>
+        <p class="caveat" data-t="fair.caveat">The 200% and 400% lines are examples. Each nonprofit hospital sets its own limits in a written financial assistance policy, and no federal law fixes a discount. Fair target figures come from clinician rates, not hospital prices, and are not an amount anyone owes.</p>
+      </section>
       <details id="edit-details" class="tool-detail">
-        <summary>Adjust fictional line items</summary>
+        <summary data-t="edit.title">Adjust fictional line items</summary>
         <form id="edit-form">
           <div class="field">
-            <label for="edit-line">Line item</label>
+            <label for="edit-line" data-t="edit.line">Line item</label>
             <select id="edit-line"></select>
           </div>
           <div class="field">
-            <label for="edit-modifier">Modifier</label>
+            <label for="edit-modifier" data-t="compose.modifier">Modifier</label>
             <select id="edit-modifier"></select>
           </div>
           <div class="field">
-            <label for="edit-evidence">Evidence on file</label>
+            <label for="edit-evidence" data-t="compose.evidence">Evidence on file</label>
             <select id="edit-evidence"></select>
           </div>
           <div class="field field-num">
-            <label for="edit-units">Units</label>
+            <label for="edit-units" data-t="compose.units">Units</label>
             <input id="edit-units" type="number" min="1" max="500" step="1">
           </div>
           <div class="field field-num">
-            <label for="edit-charge">Charge</label>
+            <label for="edit-charge" data-t="edit.charge">Charge</label>
             <input id="edit-charge" type="number" min="0" max="1000000" step=".01">
           </div>
           <div class="form-actions">
-            <button type="submit" id="edit-button">Apply edit</button>
-            <button type="button" id="edit-reset">Reset bill</button>
+            <button type="submit" id="edit-button" data-t="edit.apply">Apply edit</button>
+            <button type="button" id="edit-reset" data-t="edit.reset">Reset bill</button>
           </div>
           <p id="edit-status" role="status"></p>
         </form>
       </details>
       <details class="tool-detail" id="export-details">
-        <summary>Export and verify evidence</summary>
+        <summary data-t="export.title">Export and verify evidence</summary>
         <div class="actions">
-          <button type="button" id="export-csv">Export CSV</button>
-          <button type="button" id="export-json">Export audit bundle</button>
-          <button type="button" id="export-summary-md">Summary card (.md)</button>
-          <button type="button" id="export-summary-json">Summary card (.json)</button>
-          <button type="button" id="share-seal">Seal a share summary</button>
+          <button type="button" id="export-csv" data-t="export.csv">Export CSV</button>
+          <button type="button" id="export-json" data-t="export.json">Export audit bundle</button>
+          <button type="button" id="export-summary-md" data-t="export.md">Summary card (.md)</button>
+          <button type="button" id="export-summary-json" data-t="export.card">Summary card (.json)</button>
+          <button type="button" id="share-seal" data-t="export.seal">Seal a share summary</button>
           <div class="field replay">
-            <label for="replay-file">Verify a saved audit bundle</label>
+            <label for="replay-file" data-t="export.verify">Verify a saved audit bundle</label>
             <input id="replay-file" type="file" accept=".json,application/json">
           </div>
           <div id="share-output" hidden>
             <div class="field">
-              <label for="share-link">Share link</label>
+              <label for="share-link" data-t="export.link">Share link</label>
               <input id="share-link" type="text" readonly>
             </div>
             <div class="field">
-              <label for="share-key">Share key</label>
+              <label for="share-key" data-t="export.key">Share key</label>
               <input id="share-key" type="text" readonly>
             </div>
-            <p class="share-caption">Send the link and the key by different routes. The sealed summary carries the original fictional fixture and locality only, never your edits.</p>
+            <p class="share-caption" data-t="export.caption">Send the link and the key by different routes. The sealed summary carries the original fictional fixture and locality only, never your edits.</p>
           </div>
           <p id="export-status" role="status"></p>
         </div>
       </details>
     </section>
     <section data-panel="letter" id="letter-panel" hidden aria-labelledby="letter-title">
-      <h1 id="letter-title" tabindex="-1">Dispute letter builder</h1>
-      <p class="caveat"><strong>Educational template, not legal or medical advice.</strong> This letter is generated deterministically from the flagged lines of the current fictional bill. Review and edit it before sending anything, and never include real personal health information.</p>
+      <h1 id="letter-title" tabindex="-1" data-t="letter.title">Dispute letter builder</h1>
       <div class="letter-toolbar">
-        <button type="button" id="letter-copy">Copy letter</button>
-        <button type="button" id="letter-download">Download letter (.txt)</button>
-        <button type="button" id="letter-print">Print letter</button>
-        <button type="button" id="letter-reset">Reset to generated</button>
+        <button type="button" id="letter-copy" data-t="letter.copy">Copy letter</button>
+        <button type="button" id="letter-download" data-t="letter.download">Download letter (.txt)</button>
+        <button type="button" id="letter-print" data-t="letter.print">Print letter</button>
+        <button type="button" id="letter-reset" data-t="letter.reset">Reset to generated</button>
       </div>
-      <textarea id="letter-output" class="letter-output" rows="24" aria-label="Generated dispute letter, editable"></textarea>
+      <label class="check letter-assist"><input type="checkbox" id="letter-include" data-assistance> <span data-t="fair.include">Include 2026 FPL Financial Assistance request in Dispute Letter</span></label>
+      <textarea id="letter-output" class="letter-output" rows="24" lang="en" aria-label="Generated dispute letter, editable" data-t-label="letter.output"></textarea>
       <pre id="letter-print-mirror" class="letter-print-mirror" aria-hidden="true"></pre>
       <p id="letter-status" role="status"></p>
+      <p class="caveat"><strong data-t="letter.strong">Educational template, not legal or medical advice.</strong> <span data-t="letter.rest">This letter is generated deterministically from the flagged lines of the current fictional bill. Review and edit it before sending anything, and never include real personal health information.</span></p>
     </section>
     <section data-panel="reference" id="reference-panel" hidden aria-labelledby="reference-title">
-      <h1 id="reference-title" tabindex="-1">Medicare reference</h1>
+      <h1 id="reference-title" tabindex="-1" data-t="ref.title">Medicare reference</h1>
       <form class="controls" id="reference-controls">
         <div class="field">
-          <label for="ref-code">Procedure code</label>
+          <label for="ref-code" data-t="ref.code">Procedure code</label>
           <select id="ref-code"></select>
         </div>
         <div class="field">
-          <label for="ref-setting">Service setting</label>
+          <label for="ref-setting" data-t="ref.setting">Service setting</label>
           <select id="ref-setting">
-            <option value="office">Office/non-facility</option>
-            <option value="facility">Facility professional</option>
+            <option value="office" data-t="ref.office">Office/non-facility</option>
+            <option value="facility" data-t="ref.facility">Facility professional</option>
           </select>
         </div>
         <div class="field">
-          <label for="ref-component">Component</label>
+          <label for="ref-component" data-t="ref.component">Component</label>
           <select id="ref-component">
-            <option value="base">Global (base)</option>
-            <option value="26">Professional (26)</option>
-            <option value="TC">Technical (TC)</option>
+            <option value="base" data-t="ref.base">Global (base)</option>
+            <option value="26" data-t="ref.professional">Professional (26)</option>
+            <option value="TC" data-t="ref.technical">Technical (TC)</option>
           </select>
         </div>
       </form>
       <div id="reference-result" class="reference-result" aria-live="polite"></div>
-      <p class="caveat">Clinician rates only. These figures are not a hospital price, an insurer allowance or an amount you owe. Where CMS marks a row NA for a setting, the technical and global components do not apply there.</p>
-      <h2>Financial assistance</h2>
+      <p class="caveat" data-t="ref.caveat">Clinician rates only. These figures are not a hospital price, an insurer allowance or an amount you owe. Where CMS marks a row NA for a setting, the technical and global components do not apply there.</p>
+      <h2 data-t="ref.assistance">Financial assistance</h2>
       <form class="controls" id="fpl-form">
         <div class="field">
-          <label for="fpl-region">Region</label>
+          <label for="fpl-region" data-t="fair.region">Region</label>
           <select id="fpl-region">
-            <option value="contiguous">Contiguous states and DC</option>
-            <option value="alaska">Alaska</option>
-            <option value="hawaii">Hawaii</option>
+            <option value="contiguous" data-t="region.contiguous">Contiguous states and DC</option>
+            <option value="alaska" data-t="region.alaska">Alaska</option>
+            <option value="hawaii" data-t="region.hawaii">Hawaii</option>
           </select>
         </div>
         <div class="field field-num">
-          <label for="fpl-size">Household size</label>
+          <label for="fpl-size" data-t="fair.size">Household size</label>
           <input id="fpl-size" type="number" min="1" max="50" step="1" value="3">
         </div>
         <div class="field field-num">
-          <label for="fpl-income">Annual income</label>
+          <label for="fpl-income" data-t="ref.income">Annual income</label>
           <input id="fpl-income" type="number" min="0" max="1000000" step=".01" value="40000">
         </div>
       </form>
       <div id="fpl-result" aria-live="polite"></div>
-      <p class="caveat">Assistance rules are hospital-specific. IRS section 501(r) requires covered nonprofit hospitals to publish a financial assistance policy, but no federal law fixes a required discount percentage. Read the policy of the hospital that billed you.</p>
-      <h2>Sources</h2>
+      <p class="caveat" data-t="ref.assistanceCaveat">Assistance rules are hospital-specific. IRS section 501(r) requires covered nonprofit hospitals to publish a financial assistance policy, but no federal law fixes a required discount percentage. Read the policy of the hospital that billed you.</p>
+      <h2 data-t="ref.sources">Sources</h2>
       <div id="sources"></div>
     </section>
     <section data-panel="lab" id="lab-panel" hidden aria-labelledby="lab-title">
@@ -307,7 +412,7 @@
       </details>
       <p class="caveat" data-lab="note">Fictional educational figures. Clinician reference amounts are not hospital prices, insurer allowances or amounts owed. A flag is a question to ask, not a determination.</p>
     </section>
-    <section data-panel="reasoning" id="reasoning-panel" hidden aria-labelledby="reasoning-title">
+    <section data-panel="reasoning" id="reasoning-panel" lang="en" hidden aria-labelledby="reasoning-title">
       <h1 id="reasoning-title" tabindex="-1">AI reasoning lab</h1>
       <div id="reason-summary" class="lab-block"></div>
       <h2>Reasoning trace</h2>
@@ -384,13 +489,13 @@
       </details>
       <p class="caveat">The lab is a deterministic rule engine with illustrative statistics over fictional data. Bands and confidence scores are teaching aids, not measured accuracy. Nothing here is legal, medical or billing advice.</p>
     </section>
-    <section data-panel="worksheet" id="worksheet-panel" hidden aria-label="Dispute worksheet">
+    <section data-panel="worksheet" id="worksheet-panel" hidden aria-label="Dispute worksheet" data-t-label="sheet.label">
       <div class="worksheet-controls" data-no-print>
-        <div class="segmented" role="group" aria-label="Worksheet language">
+        <div class="segmented" role="group" aria-label="Worksheet language" data-t-label="sheet.language">
           <button type="button" data-language="en" aria-pressed="true">English</button>
           <button type="button" data-language="es" aria-pressed="false">Espa&#241;ol</button>
         </div>
-        <button type="button" id="print-sheet">Print worksheet</button>
+        <button type="button" id="print-sheet" data-t="sheet.print">Print worksheet</button>
       </div>
       <article id="worksheet-paper" class="worksheet-paper" lang="en">
         <h1 id="worksheet-title" tabindex="-1"></h1>
@@ -402,18 +507,19 @@
 <div id="tour" class="tour" hidden>
   <div class="tour-backdrop"></div>
   <div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body">
-    <p id="tour-count" class="tour-count"></p>
     <h2 id="tour-title" tabindex="-1"></h2>
     <p id="tour-body"></p>
     <div class="tour-actions">
-      <button type="button" id="tour-prev">Back</button>
+      <button type="button" id="tour-prev" data-t="tour.back">Back</button>
       <button type="button" id="tour-next" class="primary">Next</button>
-      <button type="button" id="tour-skip">Skip tour</button>
+      <button type="button" id="tour-skip" data-t="tour.skip">Skip tour</button>
+      <p id="tour-count" class="tour-count"></p>
     </div>
   </div>
 </div>
+<dialog id="whats-new" class="whats-new" aria-labelledby="whats-new-title"></dialog>
 <footer class="foot">
-  <p>ClearBill is a practice tool built on fictional bills. It is not medical, billing or legal advice, and nothing you type leaves this browser.</p>
+  <p data-t="foot">ClearBill is a practice tool built on fictional bills. It is not medical, billing or legal advice, and nothing you type leaves this browser.</p>
 </footer>
 <p id="announcer" role="status" class="sr-only"></p>
 <script type="module" src="./src/app.js"></script>

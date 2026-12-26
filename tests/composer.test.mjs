@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CASES, CATALOG, CODE_ORDER, LOCALITIES, SERVICE_DATES, caseInfo } from '../src/data.js';
-import { MAX_LINES, audit, usd, validateSnapshot } from '../src/engine.js';
+import { MAX_LINES, audit, parseDollars, readDollars, usd, validateSnapshot } from '../src/engine.js';
 import { analyzeBill } from '../src/ai-appeal-reasoning.js';
 import { makeBundle, makeCsv, sealSummary, verifyBundle, canonical } from '../src/exchange.js';
 import { createCase } from '../src/fixtures.js';
@@ -189,6 +189,12 @@ test('every rejected change names its reason and leaves the draft alone', () => 
   fails(() => updateLine(addLine(draft, { code: '45385', billed: 60_000_000 }), key, { billed: 50_000_000 }), 'total');
   fails(() => plantError(draft, 'arson'), 'kind');
   assert.equal(draft.lines.length, 1);
+});
+
+test('money typed by hand may carry a dollar sign and commas, and nothing else', () => {
+  for (const [typed, cents] of [['1480', 148000], ['$1,480', 148000], [' $1,480.50 ', 148050], ['1,000,000.00', 100_000_000], ['0', 0], ['12.5', 1250]]) assert.equal(readDollars(typed), cents, typed);
+  for (const typed of ['', '$', '-5', '1.234', '1e3', 'abc', '1,000,000.01', null, undefined, NaN]) assert.equal(readDollars(typed), null, String(typed));
+  assert.equal(parseDollars('1,480'), null, 'exports and replays still use the strict form');
 });
 
 test('a draft line cannot smuggle in a key, a covered flag or free text', () => {
