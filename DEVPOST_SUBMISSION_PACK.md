@@ -55,4 +55,4 @@ Solo: Aariv Patel (github.com/draarivpatel-ui).
 | `node scripts/ai-lab-audit.mjs` | 16 of 16 checks at 1440x900 and 390x844 |
 | Browser total | 90 checks. The starting commit has 60. |
 
-The browser suites also fail on a console error, a page error, a request to another site or horizontal overflow. The service worker cache is `clearbill-2026q4-v17`. The project has no packages to install and loads nothing from another site. Links to CMS, the IRS and the Federal Register open only when pressed. The social card `docs/og-preview.png` is 1200x630, and `.nojekyll` is in place for GitHub Pages.
+The browser suites also fail on a console error, a page error, a request to another site or horizontal overflow. The service worker cache is `clearbill-2026q4-v18`. The project has no packages to install and loads nothing from another site. Links to CMS, the IRS and the Federal Register open only when pressed. The social card `docs/og-preview.png` is 1200x630, and `.nojekyll` is in place for GitHub Pages.

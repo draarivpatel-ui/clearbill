@@ -442,6 +442,11 @@ async function runViewport(cdp, app, scratch, width, height) {
     await wait(`${q('#money-strip')}.dataset.on === String(${q('.meter-head')}.getBoundingClientRect().bottom <= 0)`, 'the strip to match where the headline is');
     await evaluate(`${q('#settlement')}.scrollIntoView({ block: 'end' })`);
     await wait(`${q('#money-strip')}.dataset.on === 'true' && getComputedStyle(${q('#money-strip')}).visibility === 'visible'`, 'the money strip');
+    // Returning from a hidden tab straight to below the headline must still turn the strip on.
+    await click('[data-view=letter]');
+    await wait(`${q('#money-strip')}.dataset.on === 'false'`, 'the strip off outside Audit');
+    await evaluate(`(() => { ${q('[data-view=audit]')}.click(); ${q('#settlement')}.scrollIntoView({ block: 'end' }); })()`);
+    await wait(`${q('#money-strip')}.dataset.on === 'true' && getComputedStyle(${q('#money-strip')}).visibility === 'visible'`, 'the money strip after returning from a hidden tab');
     assert.match((await text('.strip-head')).replace(/\s+/g, ' '), /^\$315\.28 to question of \$2,453\.00 billed/);
     await press('#customize-bill');
     assert.deepEqual([await text('.meter-savings strong'), Object.keys(await penned()).join('')], ['$315.28', '567'], 'a copy keeps what was accepted');

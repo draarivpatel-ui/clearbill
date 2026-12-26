@@ -112,12 +112,33 @@ export function mountFairTarget({ $, node, cell, option, t, language, onHousehol
   }
   $('meter').prepend(headlines[0].line, meter.bar, key);
   $('money-strip').append(headlines[1].line, meter.strip);
-  new IntersectionObserver(entries => {
-    const { isIntersecting, boundingClientRect: box } = entries.at(-1);
-    const past = !isIntersecting && box.height > 0 && box.bottom <= 0;
+  const setStrip = past => {
     $('money-strip').dataset.on = String(past);
     document.documentElement.dataset.strip = String(past);
-  }).observe(headlines[0].line);
+  };
+  const syncStrip = () => {
+    const box = headlines[0].line.getBoundingClientRect();
+    setStrip(box.height > 0 && box.bottom <= 0);
+  };
+  const stripWatcher = new IntersectionObserver(entries => {
+    const { isIntersecting, boundingClientRect: box } = entries.at(-1);
+    setStrip(!isIntersecting && box.height > 0 && box.bottom <= 0);
+  });
+  stripWatcher.observe(headlines[0].line);
+  const resyncStrip = () => {
+    syncStrip();
+    stripWatcher.unobserve(headlines[0].line);
+    stripWatcher.observe(headlines[0].line);
+  };
+  addEventListener('scroll', resyncStrip, { passive: true });
+  addEventListener('resize', resyncStrip, { passive: true });
+  const auditPanel = $('meter').closest('[data-panel]');
+  if (auditPanel) {
+    new MutationObserver(() => {
+      if (auditPanel.hidden) setStrip(false);
+      else resyncStrip();
+    }).observe(auditPanel, { attributes: true, attributeFilter: ['hidden'] });
+  }
 
   // Simulator: the same split as ledger rows, each bar starting where the last one ended.
   const ledger = node('dl', '', 'fair-ledger');
