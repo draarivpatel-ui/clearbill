@@ -56,11 +56,13 @@ export const ENTITY = Object.freeze({
   'demo-lab': 'Billing laboratory',
   'demo-imaging': 'Imaging center',
   'demo-oono': 'Out-of-network provider',
+  'demo-oono-lab': 'Out-of-network laboratory',
+  'demo-oono-imaging': 'Out-of-network imaging center',
   'demo-oonh': 'Out-of-network hospital',
 });
 // A hospital line is a facility fee, which the physician schedule does not price; the clinician rate beside it is a comparison only.
 export const FACILITY_BILLERS = Object.freeze(['demo-hospital', 'demo-oonh']);
-export const OUT_OF_NETWORK_BILLERS = Object.freeze(['demo-oono', 'demo-oonh']);
+export const OUT_OF_NETWORK_BILLERS = Object.freeze(['demo-oono', 'demo-oono-lab', 'demo-oono-imaging', 'demo-oonh']);
 export const CASES = Object.freeze({
   'demo-er': Object.freeze({ name: 'ER visit', detail: 'Unbundled labs and duplicate charges', setting: 'Emergency care', locality: 'locality-a', coverage: 'Insured EOB' }),
   'demo-imaging': Object.freeze({ name: 'Outpatient imaging', detail: 'Self-pay bill above its written estimate', setting: 'Scheduled imaging', locality: 'locality-b', coverage: 'Self-pay bill' }),

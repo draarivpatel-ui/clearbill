@@ -199,6 +199,9 @@ async function runViewport(cdp, app, scratch, width, height) {
     assert.equal(await evaluate('navigator.serviceWorker.controller.scriptURL'), `${route}sw.js`);
     assert.equal(await evaluate('(async () => (await navigator.serviceWorker.ready).scope)()'), route);
 
+    await wait(`${q('.meter-savings strong')}.textContent === '$567.76'`, 'the headline counted up to its amount');
+    if (width === 390) await screenshot('mobile.png');
+
     await click('#judge-demo-run');
     assert.equal(await evaluate(`${q('#judge-demo-run')}.textContent`), 'Stop');
     assert.equal(await evaluate(`${q('#judge-demo-run')}.getAttribute('aria-pressed')`), 'true');
@@ -229,7 +232,6 @@ async function runViewport(cdp, app, scratch, width, height) {
     await fit('ER audit');
     if (width === 1280) await screenshot('desktop.png', true);
     else {
-      await screenshot('mobile.png');
       await click('#review-jump');
       assert.equal(await evaluate('document.activeElement.id'), 'findings-heading');
     }

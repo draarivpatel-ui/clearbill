@@ -4,7 +4,7 @@ import { CASES } from '../src/data.js';
 import { audit } from '../src/engine.js';
 import { createCase } from '../src/fixtures.js';
 import { assistanceBlock, buildLetter, letterParts, swapPart } from '../src/letter-builder.js';
-import { worksheetTopics } from '../src/worksheet.js';
+import { COPY, worksheetTopics } from '../src/worksheet.js';
 import { MAX_HOUSEHOLD, TARGETS, charityTier, fairTarget, multipleText, percentText } from '../src/fair-target.js';
 import { addLine, blankBill, cloneBill, duplicateLine, toSnapshot, updateLine } from '../src/composer.js';
 
@@ -141,14 +141,16 @@ test('a finding leaves the letter when the reader accepts the charge behind it, 
   assert.deepEqual(kinds(ask()), every);
   // The $39.00 glucose test is the whole unbundling question. The $120.00 repeat is the whole duplicate question.
   assert.deepEqual([ask(4).savings, kinds(ask(4))], [56776 - 3900, ['exact-duplicate', 'near-duplicate', 'mue-units']]);
-  assert.deepEqual([ask(6).savings, kinds(ask(6))], [56776 - 12000, ['near-duplicate', 'ptp-pair-review', 'mue-units']]);
+  // The other two films are still alike, and two films are within the published limit of two a day.
+  assert.deepEqual([ask(6).savings, kinds(ask(6))], [56776 - 12000, ['near-duplicate', 'ptp-pair-review']]);
+  assert.deepEqual(kinds(ask(5)), ['exact-duplicate', 'near-duplicate', 'ptp-pair-review'], 'the repeat keeps its $120.00');
   assert.deepEqual(kinds(ask(2)), every, 'a price above the benchmark is not a finding');
-  assert.deepEqual(kinds(ask(5, 6)), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'one film is still in question');
+  assert.deepEqual(kinds(ask(5, 6)), ['ptp-pair-review'], 'one film is not a repeat of anything still asked about');
   assert.deepEqual(kinds(ask(5, 6, 7)), ['ptp-pair-review']);
-  for (const percent of TARGETS) assert.deepEqual(kinds(fairTarget(snapshot, report, percent, new Set(['line-6']))), ['near-duplicate', 'ptp-pair-review', 'mue-units'], 'the benchmark never changes what is asked');
+  for (const percent of TARGETS) assert.deepEqual(kinds(fairTarget(snapshot, report, percent, new Set(['line-6']))), ['near-duplicate', 'ptp-pair-review'], 'the benchmark never changes what is asked');
   const letter = buildLetter(snapshot, report, null, ask(4, 6));
-  assert.match(letter, /\n1\. Similar same-day charges[\s\S]*\n2\. Units above the reference/);
-  assert.doesNotMatch(letter, /unbundling|Repeated charge|82947|\n3\. /);
+  assert.match(letter, /\n1\. Similar same-day charges \(lines L5, L7\)/);
+  assert.doesNotMatch(letter, /unbundling|Repeated charge|Units above|82947|\bL[46]\b|\n2\. (?!Please)/);
   const silent = buildLetter(snapshot, report, null, ask(2, 4, 5, 6, 7));
   assert.match(silent, /I have no question about a specific charge\. Please confirm the itemized bill matches\n/);
   assert.doesNotMatch(silent, /No line was flagged/, 'the audit did flag lines, so the letter does not say otherwise');
@@ -198,7 +200,7 @@ test('every ticked charge reaches the letter and the worksheet, and no accepted 
         const [flags, prices = ''] = questions.split('Questions about price');
         for (const row of target.rows) {
           const name = `L${row.id.slice(5)} / ${row.code}`;
-          if (row.reason === 'kept') assert(!prices.includes(name), `${id} ${percent} ${name} was accepted`);
+          if (row.id === accepted) assert.doesNotMatch(questions, new RegExp(`\\bL${row.id.slice(5)}\\b`), `${id} ${percent} ${name} was accepted`);
           else if (row.asked > 0) {
             assert((row.flagged > 0 ? flags : prices).includes(name), `${id} ${percent} ${name} is ticked`);
             asked++;
@@ -210,6 +212,83 @@ test('every ticked charge reaches the letter and the worksheet, and no accepted 
     }
   }
   assert(asked > 150, String(asked));
+});
+
+const spoken = (snapshot, ...numbers) => {
+  const report = audit(snapshot);
+  const target = fairTarget(snapshot, report, 200, new Set(numbers.map(number => `line-${number}`)));
+  const topics = worksheetTopics(report, target);
+  return { target, topics, letter: buildLetter(snapshot, report, null, target), sheet: language => topics.map(topic => COPY[language].checks[topic]).join('\n') };
+};
+
+test('unticking line 6 on the ER visit takes it out of the letter and the worksheet, and lines 5 and 7 stay', () => {
+  const before = spoken(createCase('demo-er'));
+  assert.match(before.letter, /Units above the reference \(lines L5, L6, L7\)/);
+  assert(before.sheet('en').includes(COPY.en.checks.mue) && before.sheet('es').includes(COPY.es.checks.mue));
+  const { target, topics, letter, sheet } = spoken(createCase('demo-er'), 6);
+  assert.equal(target.savings, 44776);
+  assert.doesNotMatch(letter, /\bL6\b|Units above the reference|Repeated charge/);
+  assert.match(letter, /1\. Similar same-day charges \(lines L5, L7\): [^\n]+\n {3}- L5 \/ [^\n]+\n {3}- L7 \/ [^\n]+\n2\. Possible unbundling \(lines L3, L4\)/);
+  assert.deepEqual(topics, ['duplicate', 'ptp', 'price', 'aid']);
+  for (const language of ['en', 'es']) {
+    assert(sheet(language).includes(COPY[language].checks.duplicate), 'lines 5 and 7 are still alike');
+    assert(!sheet(language).includes(COPY[language].checks.mue), `${language} asks about units nobody questions`);
+    assert.doesNotMatch(sheet(language), /\bL6\b/);
+  }
+});
+
+test('a repeat whose first copy is accepted is still asked about, by its own line alone', () => {
+  const { target, letter } = spoken(createCase('demo-er'), 5);
+  assert.equal(target.rows[5].flagged, 12000);
+  assert.match(letter, /1\. Repeated charge \(lines L6\): /);
+  assert.match(letter, /2\. Similar same-day charges \(lines L6, L7\): /);
+  assert.doesNotMatch(letter, /\bL5\b|Units above the reference/);
+});
+
+test('a pair needs its second code, and a unit count needs too many units, among the lines still ticked', () => {
+  const colonoscopy = toSnapshot([{ code: '45385' }, { code: '45380' }].reduce((bill, line) => addLine(bill, line), blankBill()));
+  assert.match(spoken(colonoscopy, 1).letter, /1\. Possible unbundling \(lines L2\): /);
+  assert.doesNotMatch(spoken(colonoscopy, 2).letter, /unbundling|\bL2\b/);
+  // Four and one films against a limit of two. The four are too many alone, the one is not.
+  const films = toSnapshot([{ code: '71046', units: 4, billed: 48000 }, { code: '71046', billed: 12000 }].reduce((bill, line) => addLine(bill, line), blankBill()));
+  assert.match(spoken(films).letter, /Units above the reference \(lines L1, L2\)/);
+  assert.match(spoken(films, 2).letter, /Units above the reference \(lines L1\)/);
+  // Accepting the four leaves the one unit the rule put money on, so it is still asked about, alone.
+  assert.match(spoken(films, 1).letter, /Units above the reference \(lines L2\)/);
+  assert.doesNotMatch(spoken(films, 1, 2).letter, /Units above|\bL[12]\b/);
+});
+
+test('with every line of the imaging bill unticked, the worksheet drops the estimate in English and Spanish', () => {
+  const snapshot = createCase('demo-imaging');
+  const asked = spoken(snapshot);
+  assert.deepEqual(asked.topics, ['price', 'gfe', 'aid']);
+  const silent = spoken(snapshot, 1);
+  assert.equal(silent.target.savings, 0);
+  assert.match(silent.letter, /I have no question about a specific charge/);
+  assert.deepEqual(silent.topics, ['clean', 'aid']);
+  for (const language of ['en', 'es']) {
+    assert(asked.sheet(language).includes(COPY[language].checks.gfe));
+    assert(!silent.sheet(language).includes(COPY[language].checks.gfe));
+    assert.doesNotMatch(silent.sheet(language), /written estimate|dispute process|estimaci\u00f3n|disputa/);
+  }
+});
+
+test('the worksheet asks about the estimate exactly when the letter does', () => {
+  const draft = addLine(cloneBill(createCase('demo-imaging')), { code: '99213', biller: 'provider', billed: 40000 });
+  const bill = toSnapshot(draft);
+  assert.equal(bill.id, 'custom-self-pay');
+  assert(spoken(bill, 2).topics.includes('gfe'), 'the other biller has no part in the estimate');
+  assert(!spoken(bill, 1).topics.includes('gfe'));
+  const charged = (billed, ...accepted) => spoken(toSnapshot(updateLine(draft, draft.lines[0].key, { billed })), ...accepted);
+  assert.match(charged(105000).letter, /Above the self-pay estimate/);
+  assert(charged(105000).topics.includes('gfe'), '$400.00 over is the screen');
+  assert.doesNotMatch(charged(104999).letter, /Above the self-pay estimate/);
+  assert(!charged(104999).topics.includes('gfe'), 'one cent under it, neither asks');
+  // A small film from the same biller has no box, because nothing on it is questioned. It must not keep the estimate alive.
+  const film = addLine(updateLine(cloneBill(createCase('demo-imaging')), 1, { billed: 90000 }), { code: '71046', billed: 5000 });
+  const silent = spoken(toSnapshot(film), 1);
+  assert.deepEqual([silent.target.savings, silent.target.rows[1].asked, silent.topics], [0, 0, ['clean', 'aid']]);
+  for (const language of ['en', 'es']) assert(!silent.sheet(language).includes(COPY[language].checks.gfe), language);
 });
 
 test('a total that does not add up is always worth asking about', () => {

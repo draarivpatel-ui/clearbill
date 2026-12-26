@@ -34,6 +34,8 @@ const entitiesEs = Object.freeze({
   'demo-lab': 'Laboratorio',
   'demo-imaging': 'Centro de imágenes',
   'demo-oono': 'Proveedor fuera de la red',
+  'demo-oono-lab': 'Laboratorio fuera de la red',
+  'demo-oono-imaging': 'Centro de imágenes fuera de la red',
   'demo-oonh': 'Hospital fuera de la red',
 });
 

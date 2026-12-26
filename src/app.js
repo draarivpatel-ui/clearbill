@@ -524,7 +524,8 @@ function renderWorksheet() {
     summary.append(entry);
   }
   const questions = node('ol', '', 'worksheet-list');
-  for (const topic of worksheetTopics(report, fair.target())) questions.append(node('li', words.checks[topic]));
+  const topics = worksheetTopics(report, fair.target());
+  for (const topic of topics) questions.append(node('li', words.checks[topic]));
   const notes = node('div', '', 'worksheet-note');
   notes.append(node('h2', words.notes), node('p', words.reminders));
   for (let i = 0; i < 3; i++) {
@@ -535,7 +536,7 @@ function renderWorksheet() {
   $('worksheet-paper').lang = language;
   $('worksheet-title').textContent = words.title;
   $('worksheet-body').replaceChildren(meta, summary, node('h2', words.prepare), node('p', words.documents),
-    node('h2', words.questions), questions, ...(snapshot.gfe ? [node('p', words.time)] : []), notes, node('p', words.footer, 'worksheet-footer'));
+    node('h2', words.questions), questions, ...(topics.includes('gfe') ? [node('p', words.time)] : []), notes, node('p', words.footer, 'worksheet-footer'));
   for (const button of all('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === language));
 }
 

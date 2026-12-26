@@ -11,7 +11,7 @@ Plant a mistake on a medical bill and watch it get caught. ClearBill shows how m
 ## Starting point and lineage
 
 - **Starting commit, the last before kickoff:** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7`, December 4, 2026, "feat: add verified social preview card".
-- **Commits since kickoff, each on top of the last:** `71066cf` and `16a49cf` (December 21), `6bce404` (December 22), `530521d`, `f41910f`, `3a8fd34`, `09088f6`, `e54da3d`, `4c98e7c`, `cd82123` and the documentation commit after them (December 25). No commits were made between December 14 and kickoff. The one before the event is from December 4. No commit was rewritten.
+- **Commits since kickoff, each on top of the last:** `71066cf` and `16a49cf` (December 21), `6bce404` (December 22), `530521d`, `f41910f`, `3a8fd34`, `09088f6`, `e54da3d`, `4c98e7c`, `cd82123`, `fe77d26` and the commit of fixes after them (December 25). No commits were made between December 14 and kickoff. The one before the event is from December 4. No commit was rewritten.
 
 ## Written description
 
@@ -28,7 +28,7 @@ Plant a mistake on a medical bill and watch it get caught. ClearBill shows how m
 5. **A letter with the numbers in it.** It asks about every charge left ticked. One more tick adds the assistance request with every figure, and what the reader typed stays when the bill changes.
 6. **Surprise out-of-network bills.** A fourth case and a No Surprises Act check.
 7. **Spanish across the workbench,** not only on the worksheet.
-8. **Three bugs fixed and admitted.** Each has a test that fails without the fix.
+8. **Six bugs fixed and admitted.** Each has a test that fails without the fix.
 
 **(d) With another week.** A reference for hospital facility fees, more coding pairs, the AI Lab and the letter in Spanish, and a first test with people who handle bills for a living.
 
@@ -48,11 +48,11 @@ Solo: Aariv Patel (github.com/draarivpatel-ui).
 
 | Check | Result |
 | --- | --- |
-| `npm test` | 1,506 tests, 0 failures. The starting commit has 1,314. |
+| `npm test` | 1,514 tests, 0 failures. The starting commit has 1,314. |
 | `npm run test:browser` | 26 of 26 checks at 1280x800 and 390x844 |
 | `node scripts/v2-smoke.mjs` | 30 of 30 checks at 1280x800 and 390x844 |
 | `node scripts/lab-check.mjs` | 18 of 18 checks at 1440x900 and 390x844 |
 | `node scripts/ai-lab-audit.mjs` | 16 of 16 checks at 1440x900 and 390x844 |
 | Browser total | 90 checks. The starting commit has 60. |
 
-The browser suites also fail on a console error, a page error, a request to another site or horizontal overflow. The service worker cache is `clearbill-2026q4-v16`. The project has no packages to install and loads nothing from another site. Links to CMS, the IRS and the Federal Register open only when pressed. The social card `docs/og-preview.png` is 1200x630, and `.nojekyll` is in place for GitHub Pages.
+The browser suites also fail on a console error, a page error, a request to another site or horizontal overflow. The service worker cache is `clearbill-2026q4-v17`. The project has no packages to install and loads nothing from another site. Links to CMS, the IRS and the Federal Register open only when pressed. The social card `docs/og-preview.png` is 1200x630, and `.nojekyll` is in place for GitHub Pages.

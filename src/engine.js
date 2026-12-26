@@ -8,7 +8,8 @@ export const MAX_UNITS = 500;
 export const MAX_LINES = 32;
 const fields = ['billed', 'adjustment', 'allowed', 'deductible', 'coinsurance', 'copay', 'insurer', 'patient'];
 const settings = ['office', 'facility'];
-const practitioners = ['demo-provider', 'demo-lab', 'demo-imaging', 'demo-oono'];
+// Everyone who bills under the practitioner edits, in or out of network. A facility fee does not.
+const practitioners = Object.keys(ENTITY).filter(entity => !FACILITY_BILLERS.includes(entity));
 const dayMs = 86_400_000;
 
 const record = (value, keys) => value !== null && typeof value === 'object'

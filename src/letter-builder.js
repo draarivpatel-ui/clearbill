@@ -122,10 +122,12 @@ function questionLines(snapshot, report, target) {
   if (!questions.length) return prices;
   const lines = ['Questions about specific charges flagged on this bill:'];
   questions.forEach((item, index) => {
-    const ids = item.lineIds.map(lineLabel).join(', ');
+    // A charge the reader accepts is never named, even when others in the same finding are still asked about.
+    const asked = item.lineIds.filter(id => !target?.accepted.has(id));
+    const ids = asked.map(lineLabel).join(', ');
     const request = FINDING_REQUEST[item.kind] || 'Please review this charge and provide supporting documentation.';
     lines.push(`${index + 1}. ${item.title}${ids ? ` (lines ${ids})` : ''}: ${request}`);
-    for (const id of item.lineIds) if (byId.has(id)) lines.push(lineRow(byId.get(id)));
+    for (const id of asked) if (byId.has(id)) lines.push(lineRow(byId.get(id)));
   });
   return [...lines, '', ...prices];
 }

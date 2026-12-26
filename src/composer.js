@@ -8,6 +8,10 @@ import { codeName } from './i18n.js';
 export const BILLERS = Object.freeze({
   provider: 'demo-provider', lab: 'demo-lab', imaging: 'demo-imaging', hospital: 'demo-hospital',
 });
+// Out of network, each kind of biller stays its own biller: a repeat or a pair only counts within one of them.
+const OUTSIDE = Object.freeze({
+  provider: 'demo-oono', lab: 'demo-oono-lab', imaging: 'demo-oono-imaging', hospital: 'demo-oonh',
+});
 export const NETWORKS = Object.freeze(['in', 'out', 'self']);
 export const SETTINGS = Object.freeze(['office', 'facility']);
 export const CLASSIC_ERRORS = Object.freeze({
@@ -84,13 +88,11 @@ function commit(draft, lines, nextKey = draft.nextKey) {
 const isWhollySelfPay = lines => lines.length > 0 && lines.every(line => line.network === 'self');
 
 function entityFor({ biller, network }) {
-  if (network === 'out') return biller === 'hospital' ? 'demo-oonh' : 'demo-oono';
-  return BILLERS[biller];
+  return (network === 'out' ? OUTSIDE : BILLERS)[biller];
 }
 
 function billerFor(entity) {
-  if (entity === 'demo-oonh') return 'hospital';
-  return Object.keys(BILLERS).find(key => BILLERS[key] === entity) || 'provider';
+  return Object.keys(BILLERS).find(key => BILLERS[key] === entity || OUTSIDE[key] === entity);
 }
 
 export function blankBill(locality = Object.keys(LOCALITIES)[0]) {

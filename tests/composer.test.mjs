@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CASES, CATALOG, CODE_ORDER, LOCALITIES, SERVICE_DATES, caseInfo } from '../src/data.js';
+import { CASES, CATALOG, CODE_ORDER, LOCALITIES, OUT_OF_NETWORK_BILLERS, SERVICE_DATES, caseInfo } from '../src/data.js';
 import { MAX_LINES, audit, parseDollars, readDollars, usd, validateSnapshot } from '../src/engine.js';
 import { analyzeBill } from '../src/ai-appeal-reasoning.js';
 import { makeBundle, makeCsv, sealSummary, verifyBundle, canonical } from '../src/exchange.js';
 import { createCase } from '../src/fixtures.js';
 import { codeName } from '../src/i18n.js';
-import { buildLetter } from '../src/letter-builder.js';
+import { buildLetter, letterParts } from '../src/letter-builder.js';
 import { summaryMarkdown } from '../src/summary-card.js';
 import { COPY, worksheetTopics } from '../src/worksheet.js';
 import { DEFAULT_TARGET, TARGETS, fairTarget } from '../src/fair-target.js';
@@ -119,6 +119,42 @@ test('a hospital facility fee is compared for illustration only, in or out of ne
   assert.deepEqual(kinds(report), ['out-of-network']);
   assert.match(report.findings[0].detail, /^Out-of-network hospital billed \$690\.00 for 99285/);
   assert.equal(report.references[0].comparisonOnly, true);
+});
+
+const outside = (...lines) => blankWith(...lines.map(line => ({ network: 'out', ...line })));
+
+test('two out-of-network billers are two billers, so their charges never repeat each other', () => {
+  const twice = outside({ code: '71046' }, { code: '71046' });
+  const priced = draft => fairTarget(toSnapshot(draft), run(draft)).savings;
+  assert.deepEqual(kinds(run(twice)), ['exact-duplicate', 'out-of-network', 'out-of-network'], 'one biller, billed twice');
+  assert.equal(priced(twice), 17360);
+  const split = updateLine(twice, twice.lines[1].key, { biller: 'provider' });
+  assert.deepEqual(kinds(run(split)), ['out-of-network', 'out-of-network']);
+  assert.equal(priced(split), 10720);
+});
+
+test('an out-of-network panel and another biller\'s glucose test are not a pair', () => {
+  const same = outside({ code: '80053' }, { code: '82947' });
+  assert.deepEqual(kinds(run(same)), ['ptp-pair-review', 'out-of-network', 'out-of-network'], 'one laboratory, a panel and its part');
+  const split = updateLine(same, same.lines[1].key, { biller: 'provider' });
+  assert.deepEqual(kinds(run(split)), ['out-of-network', 'out-of-network']);
+});
+
+test('every out-of-network biller has its own identity, keeps every rule and survives a copy', () => {
+  const seen = new Set();
+  for (const biller of Object.keys(BILLERS)) {
+    const draft = outside({ code: '71046', biller, units: 3 });
+    const [line] = toSnapshot(draft).lines;
+    seen.add(line.entity);
+    assert(OUT_OF_NETWORK_BILLERS.includes(line.entity), biller);
+    // A hospital facility fee is outside the practitioner unit limits, in network or out.
+    assert.deepEqual(kinds(run(draft)).sort(), biller === 'hospital' ? ['out-of-network'] : ['mue-units', 'out-of-network'], biller);
+    const copy = cloneBill(toSnapshot(draft));
+    assert.deepEqual([copy.lines[0].biller, copy.lines[0].network], [biller, 'out']);
+    assert.deepEqual(run(copy).findings, run(draft).findings);
+  }
+  assert.deepEqual([...seen].sort(), [...OUT_OF_NETWORK_BILLERS].sort());
+  assert.equal(toSnapshot(cloneBill(createCase('demo-surprise'))).lines[2].entity, 'demo-oono', 'the preset biller is unchanged');
 });
 
 test('each network status reaches the No Surprises Act check the way it should', () => {
@@ -373,6 +409,10 @@ test('4,000 random edits never break the audit, the balances, the fair target or
       assert(recoverable.lowCents >= 0 && recoverable.highCents <= snapshot.totals.billed, JSON.stringify(recoverable));
       const documents = [buildLetter(snapshot, report), buildLetter(snapshot, report, null, fairTarget(snapshot, report, 200, kept)), summaryMarkdown(snapshot, report), makeCsv(snapshot), COPY.es.cases[snapshot.id], ...worksheetTopics(report).map(topic => COPY.es.checks[topic])];
       for (const document of documents) assert.doesNotMatch(document, /undefined|NaN|\[object/);
+      const ticked = fairTarget(snapshot, report, 200, kept);
+      const { questions } = letterParts(snapshot, report, null, ticked);
+      assert.equal(worksheetTopics(report, ticked).includes('gfe'), /estimate/.test(questions), 'the letter and the worksheet agree on the estimate');
+      for (const id of kept) assert.doesNotMatch(questions, new RegExp(`\\bL${id.slice(5)}\\b`), `${id} was accepted and the letter still names it`);
       for (const row of fairTarget(snapshot, report, 200, kept).rows) {
         if (row.asked > 0 && row.reason !== 'kept') assert(documents[1].includes(`L${row.id.slice(5)} / ${row.code}`), `${row.id} is ticked but the letter does not ask about it`);
       }

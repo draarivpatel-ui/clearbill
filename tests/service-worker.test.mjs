@@ -23,7 +23,7 @@ function loadedByPage() {
 }
 
 test('service worker cache is bumped for the current shell', () => {
-  assert(worker.includes('const cacheName = `${prefix}2026q4-v16`;'));
+  assert(worker.includes('const cacheName = `${prefix}2026q4-v17`;'));
   assert(!worker.includes('2026q4-v15'));
 });
 

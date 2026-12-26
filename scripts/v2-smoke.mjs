@@ -212,6 +212,14 @@ async function runViewport(cdp, app, scratch, width, height) {
     await wait(`${q('#case-title')}?.textContent && document.readyState === 'complete'`, 'ready ClearBill document');
     await wait(`${q('.meter-savings strong')}.textContent === '$567.76'`, 'the headline counted up to its amount');
     await picture('first-screen');
+    // Nobody should have to scroll to find the money, on a laptop or a phone, in either language.
+    for (const language of ['es', 'en']) {
+      await press(`[data-ui-language=${language}]`);
+      const { scrolled, bottom } = await evaluate(`({ scrolled: scrollY, bottom: Math.round(${q('.meter-head')}.getBoundingClientRect().bottom) })`);
+      assert.equal(scrolled, 0);
+      assert(bottom <= height - 24, `${language}: the amount to question ends at ${bottom} of ${height}`);
+      await fit(`${language} first screen`);
+    }
 
     // 1. Scenario switcher: all four fictional bills with their live flag counts.
     const expected = [['demo-er', 'ER visit', '4'], ['demo-imaging', 'Outpatient imaging', '1'],
@@ -404,8 +412,34 @@ async function runViewport(cdp, app, scratch, width, height) {
     await click('[data-view=letter]');
     assert.doesNotMatch(await value('#letter-output'), /L2 \//, 'an accepted price leaves the letter');
     await click('[data-view=audit]');
+    // One accepted film leaves its group: the other two stay in the letter, and two are within the unit limit.
+    await click('[data-case=demo-er]');
+    await press('[data-ask=line-6]');
+    assert.equal(await text('.meter-savings strong'), '$447.76');
+    assert.equal(await evaluate(`[...document.querySelectorAll('.finding[data-asked=false]')].map(el => el.dataset.kind).join()`), 'exact-duplicate,mue-units');
+    await click('[data-view=letter]');
+    assert.match(await value('#letter-output'), /Similar same-day charges \(lines L5, L7\)/);
+    assert.doesNotMatch(await value('#letter-output'), /\bL6\b|Units above the reference/, 'an accepted charge is not named beside the others');
+    // With its one line accepted, the self-pay bill no longer argues with its estimate, in either language.
+    const estimate = { en: /written estimate/, es: /estimaci\u00f3n (?:escrita de este|escrita para)/ };
+    await click('[data-view=audit]');
+    await click('[data-case=demo-imaging]');
+    for (const accepted of [false, true]) {
+      if (accepted) await press('[data-ask=line-1]');
+      await click('[data-view=worksheet]');
+      for (const [language, words] of Object.entries(estimate)) {
+        await click(`[data-language=${language}]`);
+        assert.equal(words.test(await text('#worksheet-body')), !accepted, `${language} worksheet, ${accepted ? 'nothing' : 'everything'} ticked`);
+      }
+      await click('[data-language=en]');
+      await click('[data-view=audit]');
+    }
+    assert.equal(await text('.meter-savings strong'), '$0.00');
+    await click('[data-case=demo-er]');
+    await press('[data-ask=line-4]');
+    await press('[data-ask=line-2]');
     // Far down the bill the headline has scrolled away, and the strip carries the same figure.
-    assert.equal(await evaluate(`${q('#money-strip')}.dataset.on`), String(await evaluate(`${q('.meter-head')}.getBoundingClientRect().bottom <= 0`)));
+    await wait(`${q('#money-strip')}.dataset.on === String(${q('.meter-head')}.getBoundingClientRect().bottom <= 0)`, 'the strip to match where the headline is');
     await evaluate(`${q('#settlement')}.scrollIntoView({ block: 'end' })`);
     await wait(`${q('#money-strip')}.dataset.on === 'true' && getComputedStyle(${q('#money-strip')}).visibility === 'visible'`, 'the money strip');
     assert.match((await text('.strip-head')).replace(/\s+/g, ' '), /^\$315\.28 to question of \$2,453\.00 billed/);

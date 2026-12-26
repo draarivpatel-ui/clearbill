@@ -58,7 +58,7 @@ export function worksheetTopics(report, target = null) {
     [target?.above > 0, 'price'],
     [kinds.includes('out-of-network'), 'oono'],
     [kinds.some(kind => kind.startsWith('math-')), 'math'],
-    [report.estimate !== null, 'gfe'],
+    [target ? kinds.some(kind => kind.startsWith('gfe-')) : report.estimate !== null, 'gfe'],
   ].filter(([shown]) => shown).map(([, key]) => key);
   return [...(topics.length ? topics : ['clean']), 'aid'];
 }

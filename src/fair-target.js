@@ -68,6 +68,21 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET, kept = ne
   const cap = row => (row.rate === null ? row.open : scale(row.rate * row.openUnits, percent, 100));
   for (const { scope: [row], question } of reviewed(['out-of-network'])) question(row, Math.max(0, row.open - cap(row)), 'network', 0);
 
+  // Whether a finding still has a question in it once the accepted lines are left out. Money it put on a line still ticked
+  // always does. Without any, what is left must still be a repeat, a whole pair or too many units on its own.
+  const stands = ({ kind, lineIds }, held) => {
+    const open = lineIds.filter(id => !kept.has(id));
+    if (open.length === lineIds.length) return true;
+    if (held) return held.some(id => !kept.has(id));
+    if (kind.endsWith('-duplicate')) return open.length > 1;
+    if (kind.startsWith('ptp-')) return open.length > 1 && !kept.has(lineIds.at(-1));
+    if (kind === 'mue-units') {
+      const lines = open.map(id => byId.get(id));
+      return lines.length > 0 && sum(lines, 'units') > CATALOG[lines[0].code].mue[0];
+    }
+    return open.length > 0;
+  };
+
   const priced = rows.map(({ open, openUnits, ...row }) => {
     const target = Math.min(open, cap({ ...row, open, openUnits }));
     const asked = row.billed - target;
@@ -84,11 +99,9 @@ export function fairTarget(snapshot, report, percent = DEFAULT_TARGET, kept = ne
     patient, patientSavings: billed ? scale(savings, patient, billed) : 0,
     compared: priced.filter(row => row.basis === 'benchmark').length,
     rows: priced,
-    // The findings still worth writing about. One that put no money anywhere goes only when every line it cites is accepted.
-    questions: report.findings.filter(item => {
-      const lines = holders.get(item) ?? item.lineIds;
-      return !lines.length || lines.some(id => !kept.has(id));
-    }),
+    // The findings still worth writing about, as the audit wrote them. Leave out the accepted lines when naming theirs.
+    questions: report.findings.filter(item => stands(item, holders.get(item))),
+    accepted: new Set(kept),
   };
 }
 

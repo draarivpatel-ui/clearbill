@@ -81,6 +81,7 @@ The last column adds what the rule flagged to whatever else sits above twice the
 - **What's new in v2** opens a short version of this list inside the app. Every row has a **Try it** button, and 8 checks run the claims in your own browser.
 - **Summary card (.md)** and **Summary card (.json)** save a short record of the audit.
 - The bill shows how many times the Medicare rate was charged. On the ER visit a `$460.00` doctor's fee is 3.7x.
+- On a phone the amount to question is on the first screen, in English and in Spanish.
 - The proof box that sat on the first screen with no results until you asked is gone. Its button now simply says **Show me**, and the box appears only when you press it.
 
 ## Fixed
@@ -88,8 +89,11 @@ The last column adds what the rule flagged to whatever else sits above twice the
 - **The AI Lab could question more than a line had charged.** Set the imaging scan to 3 units at `$10.00` and it questioned up to `$223.75`. Now it stops at `$10.00`. This one was there at kickoff.
 - **The Sensitivity Lab printed the word `undefined`** where the name of the fourth case belonged, in both languages. This one arrived with that case on December 21.
 - **The letter threw away what you typed** as soon as a line of the bill changed. Now your words stay and only the figures around them change. This one arrived with the **Letter** tab on December 21.
+- **The letter could still name a charge you had accepted.** Untick one of three similar films on the ER visit and it was still listed beside the other two. Now it names only the charges still ticked. This one arrived with the tick boxes on December 25.
+- **The worksheet argued with a bill you had accepted.** Untick the only line of **Outpatient imaging** and it still asked about the written estimate, in both languages. Now it follows your ticks, as the letter does. This one arrived with the tick boxes too.
+- **The same film from two out-of-network billers read as a repeat,** and one biller's test could pair with another's panel. Now each kind of biller is its own. This one arrived with **Practice bill** on December 25.
 
-All three were fixed on December 25, and each has a test that fails without the fix.
+All six were fixed on December 25, and each has a test that fails without the fix.
 
 ## What it still does not do
 
@@ -108,7 +112,7 @@ All three were fixed on December 25, and each has a test that fails without the 
 
 | Counted by running both versions | Kickoff | Version 2 |
 | --- | ---: | ---: |
-| Node tests passing | 1,314 | 1,506 |
+| Node tests passing | 1,314 | 1,514 |
 | Browser checks passing, at laptop and phone sizes | 60 | 90 |
 | Cases | 3 | 4, plus any bill you build |
 | Packages to install, or requests to other sites | 0 | 0 |
@@ -135,7 +139,8 @@ node scripts/ai-lab-audit.mjs
 | `e54da3d` | Dec 25 | The letter keeps what you typed |
 | `4c98e7c` | Dec 25 | These notes, the test that checks them, and new pictures |
 | `cd82123` | Dec 25 | The letter and the worksheet ask about high prices too |
-| The commit that holds this page | Dec 25 | Corrections to these notes |
+| `fe77d26` | Dec 25 | Corrections to these notes |
+| The commit that holds this page | Dec 25 | The last three fixes above, and a shorter first screen on phones |
 
 Each one sits on top of the last. No earlier commit was changed.
 
