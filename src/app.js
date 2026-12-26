@@ -9,7 +9,7 @@ import { COPY, worksheetTopics } from './worksheet.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
-const state = { view: 'audit', language: 'en', snapshot: createCase('demo-er'), report: null, fragment: null, build: 0 };
+const state = { view: 'audit', language: 'en', snapshot: createCase('demo-er'), report: null, fragment: null, build: 0, letterBuild: -1 };
 const lab = { api: null, decode: null };
 const reasoning = { api: null };
 const codeOrder = [
@@ -377,8 +377,10 @@ function renderWorksheet() {
   for (const button of all('[data-language]')) button.setAttribute('aria-pressed', String(button.dataset.language === language));
 }
 
-function renderLetter() {
+function renderLetter(force = false) {
+  if (!force && state.letterBuild === state.build) return;
   $('letter-output').value = buildLetter(state.snapshot, state.report);
+  state.letterBuild = state.build;
   $('letter-status').textContent = '';
 }
 
@@ -545,6 +547,7 @@ function initialize() {
   $('sources').replaceChildren(sources);
   for (const button of all('[data-view]')) button.addEventListener('click', () => showView(button.dataset.view));
   $('worksheet-open').addEventListener('click', () => showView('worksheet'));
+  $('letter-open').addEventListener('click', () => showView('letter'));
   $('review-jump').addEventListener('click', () => $('findings-heading').focus());
   wireEvidenceLinks();
   for (const button of all('[data-language]')) button.addEventListener('click', () => {
@@ -593,6 +596,7 @@ function initialize() {
     $('letter-status').textContent = 'Letter downloaded as a text file.';
   });
   $('letter-print').addEventListener('click', () => {
+    $('letter-print-mirror').textContent = $('letter-output').value;
     const previous = document.body.dataset.print || '';
     document.body.dataset.print = 'letter-tab';
     window.addEventListener('afterprint', () => { document.body.dataset.print = previous; }, { once: true });
@@ -600,7 +604,7 @@ function initialize() {
     $('letter-status').textContent = 'Print dialog opened for the letter.';
   });
   $('letter-reset').addEventListener('click', () => {
-    renderLetter();
+    renderLetter(true);
     $('letter-status').textContent = 'Letter reset to the generated text.';
   });
   $('replay-file').addEventListener('change', checkFile);

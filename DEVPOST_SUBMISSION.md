@@ -12,11 +12,11 @@ A medical bill can carry a charge twice, bill two services separately that a pub
 
 ClearBill is a browser workbench for reading an itemized medical bill. All patient, biller and episode data are invented, and the page asks the user never to enter real health information.
 
-- **Audit.** Three fictional cases load with their findings. The ER visit opens with four findings. One line repeats, two lines are similar same-day charges, one pair may be unbundled, and one service lists more units than the published reference allows. Each finding marks the bill lines behind it, and four integer-cent checks reconcile the billed, adjusted, plan paid and patient amounts.
+- **Audit.** Four fictional cases load with their findings. The ER visit opens with four findings. One line repeats, two lines are similar same-day charges, one pair may be unbundled, and one service lists more units than the published reference allows. Each finding marks the bill lines behind it, and four integer-cent checks reconcile the billed, adjusted, plan paid and patient amounts.
 - **Reference.** Every price comes from a fixed CMS snapshot. A learner picks a locality, a procedure code, a service setting and an imaging component, and sees the work, practice expense and malpractice inputs behind the price. A line without a separately published price shows N/A rather than `$0`.
 - **Worksheet.** A question checklist prints in English or in Spanish, and a browser test checks the printed page count for both languages.
-- **Sensitivity lab.** A learner compares one procedure across three published-locality references for office and facility settings, sweeps the inclusive `$400` estimate screen and the 120-day window, and replays the three fictional cases with modifier-evidence probes.
-- **AI reasoning lab.** A deterministic trace in four stages. It scores each line against the Medicare clinician reference, names coding patterns with a questioned amount, walks a coverage decision tree, and writes a prioritized appeal plan with a draft dispute letter and its SHA-256 digest. On the ER visit the summary gives a questioned range of `$120.00` to `$163.00`. Gross questioned amount `$177.18`; `$14.18` is shared by overlapping duplicate explanations. The low end counts only the strongest independent items. The high end counts exact-duplicate overlaps once before capping at the reported patient share. An optional step builds a scrubbed request payload that the user may carry to a language-model endpoint they own. ClearBill never sends it.
+- **Sensitivity lab.** A learner compares one procedure across three published-locality references for office and facility settings, sweeps the inclusive `$400` estimate screen and the 120-day window, and replays the four fictional cases with modifier-evidence probes.
+- **AI reasoning lab.** A deterministic trace in four stages. It scores each line against the Medicare clinician reference, names coding patterns with a questioned amount, walks a coverage decision tree, and writes a prioritized appeal plan with a draft dispute letter and its SHA-256 digest. On the ER visit the summary gives a questioned range of `$120.00` to `$163.00`. Gross questioned amount `$177.18`; `$14.18` is shared by overlapping duplicate explanations. The low end counts only the strongest independent items. The high end counts exact-duplicate overlaps once before capping at the total billed amount. An optional step builds a scrubbed request payload that the user may carry to a language-model endpoint they own. ClearBill never sends it.
 - **Export and verify.** The workbench saves an audit CSV, a canonical JSON record and a digest replay verifier. A digest confirms that matching bytes and a replay agree. It is not a signature or proof of origin.
 - **Offline.** A service worker keeps the workbench available after the first online load.
 
@@ -26,7 +26,7 @@ ClearBill is plain JavaScript modules, HTML and CSS with no package installation
 
 The reference data is a fixed snapshot, edition `clearbill-2026q4-v2`. The README publishes the SHA-256 fingerprints of the two CMS source archives so that the snapshot can be reproduced.
 
-The Node suite holds 1,378 tests. Three headless Chrome audits add 60 checks, run with a throwaway browser profile that has no signed-in accounts. A further test file reads the project README, this document and the demo script, and fails if any of them quotes a questioned range that differs from the engine's output.
+The Node suite holds 1,380 tests. Four headless Chrome audits add 74 checks, run with a throwaway browser profile that has no signed-in accounts. A further test file reads the project README, this document and the demo script, and fails if any of them quotes a questioned range that differs from the engine's output.
 
 ## Built for the Global AI Builder's Challenge
 
@@ -42,7 +42,7 @@ Built during the event window were the AI reasoning lab, its navigation view and
 
 ## Accomplishments that we're proud of
 
-- 1,378 tests pass.
+- 1,380 tests pass.
 - The reference prices come from a fixed CMS snapshot with published archive hashes.
 - The browser test checks the printed page count of the worksheet in both languages.
 - The reasoning lab is deterministic. The same fictional bill gives the same trace, the same range and the same letter digest every time.

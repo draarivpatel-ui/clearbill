@@ -1,9 +1,8 @@
 # ClearBill v2 patch notes  -  Checkpoint x Lineage "Unfinished Business"
 
-**Starting point:** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7` (Dec 4, 2026, "feat: add verified social preview card")  -  the last commit before the event kickoff.
-**Feature commit:** `71066cfbe58e01423a28c2dbf403156389de3d12` (Dec 21, 2026).
-**This document:** the documentation commit stacked on top (see `git log`).
-No history prior to Dec 21 was rewritten or amended; the new commits stack directly on `2642c04`.
+**Starting point:** `2642c04fc84a3bf2d5a802b92538bc957f1e4ce7` (Dec 4, 2026, "feat: add verified social preview card") - the last commit before the event kickoff.
+**Commit lineage:** `2642c04` -> `71066cf` (Dec 21, v2 features) -> `16a49cf` (Dec 21, initial v2 docs) -> `6bce404` (Dec 22, judge audit fixes) -> final polish commit on top of `6bce404` (Dec 25, see `git log`).
+No history prior to Dec 21 was rewritten or amended; every new commit stacks cleanly on `2642c04`.
 
 ## What ClearBill was at the starting point
 
@@ -23,22 +22,22 @@ A fictional medical-bill audit workbench with three invented bill scenarios (ER 
 ### 2. Dispute & itemized-bill request letter builder (new)
 
 - **Before:** no dedicated letter view (only a draft inside the AI reasoning lab).
-- **After:** a **Letter** view (`src/letter-builder.js`) that generates a plain-language itemized-bill and billing-review request letter deterministically from the flagged line items of the selected bill  -  every flagged line quoted with code, description, biller and amount  -  with **Copy letter** and **Download letter (.txt)** buttons and a persistent "Educational template, not legal or medical advice" label. The letter rebuilds whenever the scenario or a fictional line edit changes.
+- **After:** a **Letter** view (`src/letter-builder.js`) plus a direct **Build dispute letter** button beside **Open dispute worksheet** in the Audit panel. The Letter tab generates a sendable plain-language itemized-bill and billing-review request letter deterministically from the flagged line items of the selected bill - every flagged line quoted with code, description, biller and amount - inside an editable textarea with **Copy letter**, **Download letter (.txt)**, **Print letter** (using a dedicated print mirror so multi-paragraph letters never clip) and **Reset to generated** controls, plus a persistent "Educational template, not legal or medical advice" caveat outside the copyable letter body. Manual edits persist across tab switches and rebuild whenever the scenario, locality or a fictional line edit changes (or on Reset).
 
 ### 3. Guided first-run onboarding companion + shareable audit summary card (new)
 
 - **Before:** no guided walkthrough; exports were CSV and audit-bundle JSON only.
-- **After:** **Take the 60-second tour** button starts a four-step guided walkthrough (scenario rail → audit findings → letter builder → exports) with spotlight highlighting, Back/Next/Skip, keyboard Escape, and focus restore. New **Summary card (.md)** and **Summary card (.json)** downloads (`src/summary-card.js`) produce a deterministic, shareable audit summary card: scenario, locality, review flags, every finding, bill totals and balance-check results, with the educational disclaimer.
+- **After:** **Take the 60-second tour** primary hero CTA starts a four-step guided walkthrough (scenario rail -> audit findings -> letter builder -> exports) that switches to the out-of-network scenario on step 1, opens the Letter tab on step 3, lifts each spotlighted region above the backdrop while keeping the tour card above the spotlight, and supports Back/Next/Skip, keyboard Escape, and focus restore. All v2 toolbar, tour and hero controls use ClearBill's button styling, and tablet/mobile viewports render the four scenarios in a balanced 2x2 grid. New **Summary card (.md)** and **Summary card (.json)** downloads (`src/summary-card.js`) produce a deterministic, shareable audit summary card: scenario, locality, review flags, every finding, bill totals and balance-check results, with the educational disclaimer.
 
-### 4. Verification and packaging
+### 4. Domain edge-case hardening, verification and packaging
 
-- **Before:** 1,314 Node tests; browser harness for the v1 features.
-- **After:** **1,364 Node tests, 100% passing** (50 new: scenario, letter builder, summary card and tour coverage). New `scripts/v2-smoke.mjs` headless Chromium suite: 14 checks at 1280x800 and 390x844 covering the four-scenario switcher, letter builder preview/download/copy, guided tour steps and focus restore, Markdown/JSON summary-card downloads verified against the live audit, the bilingual worksheet for the new scenario, and **0 console errors, 0 page errors, 0 external requests, 0 horizontal overflow** at both sizes. All JS files pass `node --check`; no external runtime URLs; `.nojekyll` added for GitHub Pages; service worker cache bumped to `clearbill-2026q4-v13`.
+- **Before:** 1,314 Node tests; v1 browser harness and v1 screenshots.
+- **After:** **1,380 Node tests, 100% passing** (66 new tests since `2642c04`: scenario, letter builder, summary card, tour, out-of-network MUE practitioner coverage, and self-pay out-of-network suppression). All four headless Chromium suites pass on Dec 25, 2026 with **74 total checks** (`test:browser`: 26, `v2-smoke.mjs`: 14 including live edit, tab-switch preservation and reset, `lab-check.mjs`: 18, `ai-lab-audit.mjs`: 16) and **0 console errors, 0 page errors, 0 external requests, 0 horizontal overflow** at desktop and mobile viewports. Refreshed v2 screenshots (`docs/desktop.png`, `docs/mobile.png`, `docs/dispute.png`, `docs/reasoning.png`, and `1200x630` `docs/og-preview.png`). All JS files pass `node --check`; no external runtime URLs; `.nojekyll` added for GitHub Pages; service worker cache bumped to `clearbill-2026q4-v15`.
 
-## Files changed (starting point → feature commit)
+## Files changed (starting point -> v2)
 
-25 files, +1,138 / -16 lines: new `src/letter-builder.js`, `src/summary-card.js`, `src/tour.js`, `scripts/v2-smoke.mjs`, `tests/v2-scenario.test.mjs`, `tests/letter-builder.test.mjs`, `tests/summary-card.test.mjs`, `tests/tour.test.mjs`, `.nojekyll`; updated `src/data.js`, `src/fixtures.js`, `src/engine.js`, `src/worksheet.js`, `src/ai-appeal-reasoning.js`, `src/sensitivity-lab.js`, `src/app.js`, `index.html`, `styles.css`, `sw.js`, `scripts/serve.mjs`, `README.md` and the affected test expectations.
+New modules, tests and scripts: `src/letter-builder.js`, `src/summary-card.js`, `src/tour.js`, `scripts/v2-smoke.mjs`, `tests/v2-scenario.test.mjs`, `tests/letter-builder.test.mjs`, `tests/summary-card.test.mjs`, `tests/tour.test.mjs`, `.nojekyll`, `PATCH_NOTES.md`, `DEVPOST_SUBMISSION_PACK.md`. Updated workbench, engine, styles, service worker, screenshots and docs: `src/data.js`, `src/fixtures.js`, `src/engine.js`, `src/worksheet.js`, `src/ai-appeal-reasoning.js`, `src/sensitivity-lab.js`, `src/app.js`, `index.html`, `styles.css`, `sw.js`, `scripts/serve.mjs`, `docs/desktop.png`, `docs/mobile.png`, `docs/dispute.png`, `docs/og-preview.png`, `docs/reasoning.png`, `README.md`, `DEVPOST_SUBMISSION.md` and affected test files.
 
 ## AI disclosure
 
-AI coding assistants were used during the event window: Mistral Vibe (implementation and refactoring), Claude Opus (audit review and judge feedback), and Gemini (documentation drafting). The solo developer directed all changes and verified them through the automated test suite. All audit logic remains deterministic local rule and integer math over fictional data  -  no remote model is called at runtime.
+AI coding assistants were used during the event window: Mistral Vibe (implementation and refactoring), Claude Opus (audit review and judge feedback), and Gemini (documentation drafting and final polish). The solo developer directed all changes and verified them through the automated test suite (1,380 Node tests and 74 headless browser checks, all passing on Dec 25, 2026). All audit logic remains deterministic local rule and integer math over fictional data - no remote model is called at runtime.

@@ -95,3 +95,24 @@ test('demo-surprise CSV export names the scenario and carries the network findin
   assert.match(csv, /out-of-network/);
   assert.equal(csv.trimEnd().split('\r\n').length, 14);
 });
+
+test('MUE fires when demo-surprise out-of-network line L3 units exceed the reference cap', () => {
+  const snapshot = createCase('demo-surprise');
+  snapshot.lines[2].units = 2;
+  const report = audit(snapshot);
+  const mue = report.findings.find(row => row.kind === 'mue-units');
+  assert(mue, 'mue-units finding fires for demo-oono line');
+  assert.deepEqual(mue.lineIds, ['line-3']);
+  assert.equal(mue.source, 'mue');
+  assert.deepEqual(
+    ['demo-er', 'demo-imaging', 'demo-clean', 'demo-surprise'].map(id => audit(createCase(id)).reviewCount),
+    [4, 1, 0, 3],
+  );
+});
+
+test('out-of-network finding does not fire on a self-pay bill', () => {
+  const snapshot = createCase('demo-imaging');
+  snapshot.lines[0].entity = 'demo-oono';
+  const report = audit(snapshot);
+  assert.equal(report.findings.some(row => row.kind === 'out-of-network'), false);
+});

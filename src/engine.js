@@ -4,7 +4,7 @@ export const MAX_CENTS = 100_000_000;
 export const MAX_UNITS = 500;
 const fields = ['billed', 'adjustment', 'allowed', 'deductible', 'coinsurance', 'copay', 'insurer', 'patient'];
 const settings = ['office', 'facility'];
-const practitioners = ['demo-provider', 'demo-lab', 'demo-imaging'];
+const practitioners = ['demo-provider', 'demo-lab', 'demo-imaging', 'demo-oono'];
 const dayMs = 86_400_000;
 
 const record = (value, keys) => value !== null && typeof value === 'object'
@@ -240,7 +240,8 @@ function codingEdits(lines) {
   return results;
 }
 
-function networkFindings(lines) {
+function networkFindings(lines, selfPay) {
+  if (selfPay) return [];
   const results = [];
   for (const line of lines) {
     if (line.entity !== 'demo-oono') continue;
@@ -268,11 +269,12 @@ function reconcile(lines, totals, selfPay) {
 export function audit(snapshot) {
   validateSnapshot(snapshot);
   const { lines, totals, gfe } = snapshot;
-  const balances = reconcile(lines, totals, snapshot.id === 'demo-imaging');
+  const selfPay = snapshot.id === 'demo-imaging';
+  const balances = reconcile(lines, totals, selfPay);
   const findings = [
     ...repeatedLines(lines),
     ...codingEdits(lines),
-    ...networkFindings(lines),
+    ...networkFindings(lines, selfPay),
     ...balances.filter(row => !row.matches).map(row => finding(`math-${row.key}`, 'review', 'Amounts do not reconcile',
       `${row.label}. Calculated ${usd(row.computed)}, reported ${usd(row.reported)}.`, [])),
   ];

@@ -118,6 +118,7 @@ async function runViewport(cdp, app, scratch, width, height) {
   const wait = (expression, label) => waitFor(() => evaluate(expression), label);
   const q = selector => `document.querySelector(${JSON.stringify(selector)})`;
   const text = selector => evaluate(`${q(selector)}?.textContent`);
+  const value = selector => evaluate(`${q(selector)}?.value`);
   const click = selector => evaluate(`${q(selector)}.click()`);
   const route = `${app.origin}/clearbill/`;
   const downloads = join(scratch, `downloads-${width}`);
@@ -155,9 +156,10 @@ async function runViewport(cdp, app, scratch, width, height) {
     // 2. Dispute letter builder on the surprise bill.
     await click('[data-view=letter]');
     await wait(`!${q('#letter-panel')}.hidden`, 'letter panel');
-    const letter = await text('#letter-output');
-    assert.match(letter, /^ClearBill itemized-bill and billing-review request letter/);
-    assert.match(letter, /Educational template generated from fictional data - not legal, medical or billing advice\./);
+    const letter = await value('#letter-output');
+    assert.match(letter, /^\[Your name\]/);
+    assert.match(letter, /Dear Billing Office,/);
+    assert.match(await text('#letter-panel .caveat'), /Educational template, not legal or medical advice\./);
     assert.match(letter, /Possible surprise out-of-network charge \(lines L3\)/);
     assert.match(letter, /Repeated charge \(lines L1, L2\)/);
     assert.match(letter, /Possible unbundling \(lines L5, L6\)/);
@@ -168,14 +170,23 @@ async function runViewport(cdp, app, scratch, width, height) {
     assert.equal(letterFile.trimEnd(), letter.trimEnd());
     await click('#letter-copy');
     await wait(`${q('#letter-status')}.textContent.length > 0`, 'letter copy status');
-    mark(`${width}x${height} letter builder: deterministic letter, download matches preview, copy status shown`);
+    await evaluate(`(() => { const el = ${q('#letter-output')}; el.value = 'Custom draft note\\n' + el.value; el.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert.match(await value('#letter-output'), /^Custom draft note/);
+    await click('[data-view=audit]');
+    await click('[data-view=letter]');
+    await wait(`!${q('#letter-panel')}.hidden`, 'letter panel after tab switch');
+    assert.match(await value('#letter-output'), /^Custom draft note/);
+    await click('#letter-reset');
+    assert.equal((await value('#letter-output')).trimEnd(), letter.trimEnd());
+    assert.match(await text('#letter-status'), /Letter reset/);
+    mark(`${width}x${height} letter builder: deterministic letter, live edit + reset, download matches preview, copy status shown`);
 
     // The letter follows the scenario switcher.
     await click('[data-view=audit]');
     await click('[data-case=demo-clean]');
     await click('[data-view=letter]');
     await wait(`!${q('#letter-panel')}.hidden`, 'letter panel again');
-    assert.match(await text('#letter-output'), /No line was flagged by the fictional audit screens/);
+    assert.match(await value('#letter-output'), /No line was flagged by the fictional audit screens/);
     await click('[data-case=demo-surprise]');
     await click('[data-view=audit]');
     mark(`${width}x${height} letter rebuilds from the selected scenario`);

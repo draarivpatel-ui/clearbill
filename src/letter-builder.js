@@ -22,7 +22,7 @@ const FINDING_REQUEST = Object.freeze({
   'mue-units': 'Please explain the units billed above the published reference limit for this service.',
   'gfe-threshold': 'Please review this bill against the written good faith estimate provided before care and explain the difference.',
   'gfe-context': 'Please review the timing and prerequisites for disputing this bill against its written estimate.',
-  'out-of-network': 'This charge was billed by an out-of-network provider. Please provide the in-network rate in writing and explain how federal No Surprises Act protections apply to this balance.',
+  'out-of-network': 'This charge was billed by an out-of-network provider. Please provide the in-network rate in writing, confirm my patient responsibility is limited to in-network cost-sharing, and explain how federal No Surprises Act protections apply to this balance.',
   'math-patient-total': 'Please correct the patient responsibility total so it reconciles with the cost-sharing amounts shown.',
   'math-line-total': 'Please correct the billed total so it equals the sum of the line charges.',
   'math-allowed-total': 'Please correct the allowed amount so it equals billed charges minus the adjustment.',

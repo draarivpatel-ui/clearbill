@@ -310,7 +310,7 @@ export function recoverableRange(snapshot, coding, report = null) {
     basis: !hasReviewFlags
       ? 'Nothing was flagged on this fictional bill.'
       : lowCents === 0 && highCents === 0
-        ? 'Flags fired, but no questioned amount remains after overlaps and the patient-share cap.'
+        ? 'Flags fired, but no questioned amount remains after overlaps and the billed-amount cap.'
         : `Questioned amounts, not a prediction: the low end counts only the strongest independent items. The high end counts exact-duplicate overlaps once before capping at the total billed amount.${overlapAdjustmentCents ? ` Gross questioned amount ${usd(gross)}; ${usd(overlapAdjustmentCents)} is shared by overlapping duplicate explanations.` : ''}`,
   };
 }

@@ -45,7 +45,7 @@
   <div class="judge-demo-intro">
     <p class="judge-problem">Medical bills can balance and still hide duplicate charges; ClearBill shows learners which lines to question.</p>
     <div class="judge-actions">
-      <button type="button" id="judge-demo-run" class="primary" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false">Run 30s Judge Demo</button>
+      <button type="button" id="judge-demo-run" aria-controls="judge-demo-proof" aria-describedby="judge-demo-scope" aria-pressed="false">Run 30s Judge Demo</button>
       <button type="button" id="tour-start" class="primary" aria-controls="tour">Take the 60-second tour</button>
     </div>
   </div>
@@ -103,7 +103,10 @@
           </div>
           <div id="findings"></div>
           <p class="review-note">A flag is a question to ask, not a denial or proof of error.</p>
-          <button type="button" class="primary" id="worksheet-open">Open dispute worksheet</button>
+          <div class="review-actions">
+            <button type="button" class="primary" id="worksheet-open">Open dispute worksheet</button>
+            <button type="button" id="letter-open">Build dispute letter</button>
+          </div>
         </section>
       </div>
       <details id="edit-details" class="tool-detail">
@@ -173,6 +176,7 @@
         <button type="button" id="letter-reset">Reset to generated</button>
       </div>
       <textarea id="letter-output" class="letter-output" rows="24" aria-label="Generated dispute letter, editable"></textarea>
+      <pre id="letter-print-mirror" class="letter-print-mirror" aria-hidden="true"></pre>
       <p id="letter-status" role="status"></p>
     </section>
     <section data-panel="reference" id="reference-panel" hidden aria-labelledby="reference-title">
