@@ -3,6 +3,8 @@
 An itemized medical bill lists codes, units and charges, and nothing on the page says which lines deserve a question. ClearBill is a safe place to practice finding them. It opens on a fictional bill, crosses out the charges worth asking about, shows how much money that is, and turns the questions into a letter. It works in English and in Spanish.
 
 **Live demo: [aariv.xyz/clearbill](https://aariv.xyz/clearbill/)**
+**Demo video:** https://youtu.be/-yQTjU10dc8
+**Lineage:** https://uselineage.dev/r/iekZX8qp7DvA
 
 ![ClearBill on the fictional ER visit, with the amount to question in large red type above the itemized bill, where each questioned charge is crossed out over a fair target](docs/first-screen.png)
 

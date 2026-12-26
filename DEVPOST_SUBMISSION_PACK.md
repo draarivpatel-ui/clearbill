@@ -3,6 +3,8 @@
 Event: Checkpoint x Lineage, Unfinished Business (https://checkpoint-x-lineage.devpost.com/). Submissions close Sunday, December 27, 6:00 AM CST.
 
 Repo: github.com/draarivpatel-ui/clearbill, branch `main`. Live demo: https://aariv.xyz/clearbill/
+Demo video: https://youtu.be/-yQTjU10dc8
+Lineage: https://uselineage.dev/r/iekZX8qp7DvA
 
 ## Short pitch
 
